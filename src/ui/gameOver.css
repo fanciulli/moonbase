@@ -1,0 +1,22 @@
+/* Game over: dark overlay above everything, pixel-style message box. */
+#game-over {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(5, 6, 12, 0.8);
+  cursor: pointer; outline: none;
+}
+#game-over[hidden] { display: none; }
+.game-over-box {
+  max-width: 520px; margin: 24px; padding: 28px 32px;
+  font: 14px/1.5 ui-monospace, Menlo, monospace; color: var(--ui-text);
+  background: var(--ui-bg);
+  border: 2px solid var(--ui-error);
+  box-shadow: 4px 4px 0 var(--ui-border);
+  text-align: center;
+}
+.game-over-box h2 {
+  margin: 0 0 16px; font-size: 22px; letter-spacing: 2px; color: var(--ui-error);
+}
+.game-over-box p { margin: 0 0 12px; }
+.game-over-hint { margin-top: 20px !important; color: var(--ui-accent); animation: blink 1s steps(2, start) infinite; }
+@keyframes blink { to { visibility: hidden; } }

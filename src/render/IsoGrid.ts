@@ -2,7 +2,7 @@ import { Container, Sprite } from 'pixi.js';
 import { HALF_W, tileToWorld } from '../core/iso';
 import type { TileTextures } from './pixelTiles';
 
-/** Hash intero deterministico per scegliere la variante di regolite di un tile. */
+/** Deterministic integer hash used to pick a tile's regolith variant. */
 function tileHash(x: number, y: number): number {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -10,8 +10,8 @@ function tileHash(x: number, y: number): number {
 }
 
 /**
- * Griglia isometrica vuota: uno sprite per tile, ordinati per profondità
- * (x + y crescente) così che in futuro edifici e oggetti si sovrappongano bene.
+ * Empty isometric grid: one sprite per tile, sorted by depth (increasing x + y)
+ * so that buildings and objects overlap correctly.
  */
 export class IsoGrid extends Container {
   readonly tilesLayer = new Container();
@@ -57,7 +57,7 @@ export class IsoGrid extends Container {
     return x >= 0 && y >= 0 && x < this.mapWidth && y < this.mapHeight;
   }
 
-  /** Evidenzia il tile indicato, oppure nasconde l'evidenziazione se null. */
+  /** Highlights the given tile, or hides the highlight if null. */
   setHighlight(tile: { x: number; y: number } | null) {
     if (!tile || !this.isInside(tile.x, tile.y)) {
       this.highlight.visible = false;

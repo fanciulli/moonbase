@@ -1,0 +1,36 @@
+/* Money UI: credits HUD, toast messages, building costs in the Build panel.
+   Pixel style: no rounded corners, hard 2px borders, stepped shadows. */
+
+/* Base look of #credits-hud: .stat-hud in layout.css. */
+#credits-hud .credits-value { color: var(--ui-credits); }
+#credits-hud.flash { animation: credits-flash 0.6s steps(3, end) 1; }
+@keyframes credits-flash {
+  0%   { border-color: var(--ui-credits); }
+  50%  { border-color: var(--ui-border-light); }
+  100% { border-color: var(--ui-border-light); }
+}
+
+#toast {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 30;
+  max-width: calc(100vw - 48px);
+  font: bold 13px/1.4 ui-monospace, Menlo, monospace; letter-spacing: 1px;
+  color: var(--ui-text); background: var(--ui-bg);
+  border: 2px solid var(--ui-border-light); border-radius: 0;
+  box-shadow: 3px 3px 0 var(--ui-border);
+  padding: 8px 16px;
+  pointer-events: none; user-select: none;
+}
+#toast[hidden] { display: none; }
+#toast.error { color: var(--ui-error); border-color: var(--ui-error); }
+#toast.pop { animation: toast-pop 0.2s steps(2, end) 1; }
+@keyframes toast-pop {
+  from { transform: translate(-50%, -6px); }
+  to   { transform: translate(-50%, 0); }
+}
+
+.build-cost { color: var(--ui-credits); letter-spacing: 1px; }
+.build-card.unaffordable { opacity: 0.55; }
+.build-card.unaffordable .build-cost { color: var(--ui-error); }
+.build-card.unaffordable:hover, .build-card.unaffordable:focus-visible {
+  opacity: 0.8; border-color: var(--ui-error);
+}

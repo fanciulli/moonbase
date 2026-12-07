@@ -1,0 +1,40 @@
+/* Save / Load button and panel: same pixel style as the Build button and panel. */
+#save-button {
+  /* Placed in the top-right bar by main.ts (layout.ts). */
+  font: bold 14px/1 ui-monospace, Menlo, monospace; letter-spacing: 1px;
+  color: var(--ui-text); background: var(--ui-bg);
+  border: 2px solid var(--ui-border-light); border-radius: 0;
+  box-shadow: 3px 3px 0 var(--ui-border);
+  padding: 8px 16px; cursor: pointer;
+}
+#save-button:hover { color: var(--ui-accent); border-color: var(--ui-accent); }
+#save-button[aria-expanded="true"] {
+  color: var(--ui-bg); background: var(--ui-accent); border-color: var(--ui-accent);
+  box-shadow: 1px 1px 0 var(--ui-border); transform: translate(2px, 2px);
+}
+#save-panel {
+  position: fixed; top: 60px; right: 12px; bottom: 12px; left: 12px; z-index: 10;
+  background: var(--ui-bg-alpha);
+  border: 2px solid var(--ui-border-light);
+  box-shadow: 4px 4px 0 var(--ui-border);
+  padding: 24px; overflow: auto; color: var(--ui-text);
+  font: 13px/1.4 ui-monospace, Menlo, monospace;
+}
+#save-panel[hidden] { display: none; }
+.save-actions { display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch; }
+.save-action {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  width: 260px; padding: 16px 20px; cursor: pointer; text-align: left;
+  font: inherit; color: inherit;
+  background: var(--ui-card); border: 2px solid var(--ui-border); border-radius: 0;
+}
+.save-action:hover, .save-action:focus-visible {
+  background: var(--ui-card-hover); border-color: var(--ui-accent); outline: none;
+}
+.save-action-title { font-weight: bold; font-size: 14px; letter-spacing: 1px; }
+.save-action-hint { opacity: 0.8; }
+.save-error {
+  margin: 16px 0 0; padding: 8px 12px; max-width: 560px;
+  color: var(--ui-error); border: 2px solid var(--ui-error); background: var(--ui-bg);
+}
+.save-error[hidden] { display: none; }

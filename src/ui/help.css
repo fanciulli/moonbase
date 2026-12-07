@@ -1,0 +1,41 @@
+/* Help button and panel: same pixel style as the Build and Save / Load ones. */
+#help-button {
+  font: bold 14px/1 ui-monospace, Menlo, monospace; letter-spacing: 1px;
+  color: var(--ui-text); background: var(--ui-bg);
+  border: 2px solid var(--ui-border-light); border-radius: 0;
+  box-shadow: 3px 3px 0 var(--ui-border);
+  padding: 8px 16px; cursor: pointer;
+}
+#help-button:hover { color: var(--ui-accent); border-color: var(--ui-accent); }
+#help-button[aria-expanded="true"] {
+  color: var(--ui-bg); background: var(--ui-accent); border-color: var(--ui-accent);
+  box-shadow: 1px 1px 0 var(--ui-border); transform: translate(2px, 2px);
+}
+#help-panel {
+  position: fixed; top: 60px; right: 12px; bottom: 12px; left: 12px; z-index: 10;
+  background: var(--ui-bg-alpha);
+  border: 2px solid var(--ui-border-light);
+  box-shadow: 4px 4px 0 var(--ui-border);
+  padding: 24px 32px; overflow: auto; color: var(--ui-text);
+  font: 13px/1.6 ui-monospace, Menlo, monospace;
+}
+#help-panel[hidden] { display: none; }
+
+/* Rendered Markdown. */
+.help-content { max-width: 760px; margin: 0 auto; }
+.help-content h1 {
+  margin: 0 0 20px; font-size: 22px; letter-spacing: 2px; color: var(--ui-accent);
+}
+.help-content h2 {
+  margin: 28px 0 10px; padding-bottom: 4px; font-size: 16px; letter-spacing: 1px;
+  color: var(--ui-accent); border-bottom: 2px solid var(--ui-border);
+}
+.help-content h3 { margin: 18px 0 8px; font-size: 14px; color: var(--ui-credits); }
+.help-content p, .help-content ul, .help-content ol { margin: 0 0 10px; }
+.help-content ul, .help-content ol { padding-left: 24px; }
+.help-content li { margin: 2px 0; }
+.help-content strong { color: var(--ui-credits); }
+.help-content code { color: var(--ui-accent); }
+.help-content table { border-collapse: collapse; margin: 6px 0 14px; }
+.help-content th, .help-content td { padding: 4px 12px; border: 2px solid var(--ui-border); }
+.help-content th { background: var(--ui-card); text-align: left; }

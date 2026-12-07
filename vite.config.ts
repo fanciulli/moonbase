@@ -2,8 +2,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   server: {
-    // Ascolta su tutte le interfacce: il dev server gira sul Mac mini
-    // e viene aperto dal MacBook tramite port forwarding di VS Code.
+    // Listen on all interfaces: the dev server runs on the Mac mini
+    // and is opened from the MacBook through VS Code port forwarding.
     host: true,
     port: 5173,
   },

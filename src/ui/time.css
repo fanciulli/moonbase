@@ -1,0 +1,36 @@
+/* Date, speed selector and colonists HUD. Pixel style: hard borders, stepped shadows. */
+#time-controls { display: flex; align-items: center; gap: 12px; }
+/* Fixed width: the bar does not jump as the date changes. */
+#game-date { min-width: 15ch; text-align: center; }
+#game-date.paused { color: var(--ui-accent); }
+
+#speed-selector {
+  display: flex;
+  border: 2px solid var(--ui-border-light);
+  box-shadow: 3px 3px 0 var(--ui-border);
+  background: var(--ui-bg);
+}
+.speed-button {
+  font: bold 12px/1 ui-monospace, Menlo, monospace; letter-spacing: -1px;
+  min-width: 40px; padding: 9px 8px; cursor: pointer;
+  color: var(--ui-text); background: var(--ui-bg);
+  border: 0; border-right: 2px solid var(--ui-border); border-radius: 0;
+}
+.speed-button:last-child { border-right: 0; }
+.speed-button:hover, .speed-button:focus-visible { color: var(--ui-accent); outline: none; }
+.speed-button[aria-checked="true"] { color: var(--ui-bg); background: var(--ui-accent); }
+
+#colonists-hud { pointer-events: auto; cursor: pointer; }
+#colonists-hud:hover, #colonists-hud:focus-visible { border-color: var(--ui-accent); outline: none; }
+#colonists-hud .colonists-value { color: var(--ui-accent); }
+/* Overcrowded: more colonists than housing places. */
+#colonists-hud.overcrowded,
+#colonists-hud.overcrowded:hover { border-color: var(--ui-error); }
+#colonists-hud.overcrowded .colonists-value { color: var(--ui-error); }
+
+.build-capacity {
+  position: absolute; top: 6px; left: 6px;
+  font: bold 12px/1 ui-monospace, Menlo, monospace; letter-spacing: 1px;
+  color: var(--ui-text); background: var(--ui-bg);
+  border: 2px solid var(--ui-border); padding: 4px 6px;
+}

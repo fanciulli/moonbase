@@ -3,11 +3,11 @@ import { TILE_H, TILE_W } from '../core/iso';
 import { PALETTE } from './palette';
 
 /**
- * Generazione procedurale delle texture pixel art dei tile.
+ * Procedural generation of the pixel art tile textures.
  *
- * Il rombo 32x16 segue la classica linea isometrica 2:1 (2 pixel orizzontali
- * per ogni pixel verticale). Riga r (0..7): colonne da 14-2r a 17+2r;
- * le righe 8..15 sono speculari.
+ * The 32x16 diamond follows the classic 2:1 isometric line (2 horizontal pixels
+ * for every vertical pixel). Row r (0..7): columns 14-2r to 17+2r;
+ * rows 8..15 are mirrored.
  */
 
 type Paint = (ctx: CanvasRenderingContext2D) => void;
@@ -22,7 +22,7 @@ function makeCanvas(paint: Paint): HTMLCanvasElement {
   return canvas;
 }
 
-/** Estremi [left, right] (inclusi) della riga `row` del rombo. */
+/** Bounds [left, right] (inclusive) of row `row` of the diamond. */
 export function rowSpan(row: number): [number, number] {
   const r = row < TILE_H / 2 ? row : TILE_H - 1 - row;
   return [TILE_W / 2 - 2 - 2 * r, TILE_W / 2 + 1 + 2 * r];
@@ -33,7 +33,7 @@ function px(ctx: CanvasRenderingContext2D, x: number, y: number, color: string) 
   ctx.fillRect(x, y, 1, 1);
 }
 
-/** PRNG deterministico (mulberry32) per avere variazioni ripetibili. */
+/** Deterministic PRNG (mulberry32) for repeatable variations. */
 function rng(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -46,9 +46,9 @@ function rng(seed: number) {
 }
 
 /**
- * Tile di regolite. Disegna il riempimento, qualche granello chiaro/scuro e
- * solo i due bordi superiori: i bordi inferiori sono disegnati dai tile vicini,
- * così le linee della griglia non risultano raddoppiate.
+ * Regolith tile. Draws the fill, a few light/dark grains and only the two
+ * upper edges: the lower edges are drawn by the neighbouring tiles, so grid
+ * lines are never doubled.
  */
 function regolithTile(variant: number): Texture {
   const rand = rng(1000 + variant);
@@ -64,7 +64,7 @@ function regolithTile(variant: number): Texture {
         px(ctx, x, y, c);
       }
       if (y < TILE_H / 2) {
-        // bordo alto-sinistro e alto-destro
+        // top-left and top-right edges
         px(ctx, l, y, PALETTE.gridLine);
         px(ctx, l + 1, y, PALETTE.gridLine);
         px(ctx, r - 1, y, PALETTE.gridLine);
@@ -75,7 +75,7 @@ function regolithTile(variant: number): Texture {
   return Texture.from(canvas);
 }
 
-/** Contorno completo del rombo, usato per evidenziare il tile sotto il cursore. */
+/** Full diamond outline, used to highlight the tile under the cursor. */
 function outlineTile(color: string): Texture {
   const canvas = makeCanvas((ctx) => {
     for (let y = 0; y < TILE_H; y++) {
@@ -85,7 +85,7 @@ function outlineTile(color: string): Texture {
       px(ctx, r - 1, y, color);
       px(ctx, r, y, color);
     }
-    // riempimento leggero
+    // light fill
     ctx.globalAlpha = 0.18;
     for (let y = 1; y < TILE_H - 1; y++) {
       const [l, r] = rowSpan(y);
@@ -96,7 +96,7 @@ function outlineTile(color: string): Texture {
   return Texture.from(canvas);
 }
 
-/** Bordo basso-destro (side = 'se') o basso-sinistro ('sw'), per chiudere il perimetro della mappa. */
+/** Bottom-right (side = 'se') or bottom-left ('sw') edge, closing the map perimeter. */
 function edgeTile(side: 'se' | 'sw', color: string): Texture {
   const canvas = makeCanvas((ctx) => {
     for (let y = TILE_H / 2; y < TILE_H; y++) {

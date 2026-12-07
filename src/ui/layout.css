@@ -1,0 +1,18 @@
+/* Top HUD bars: status on the left (credits, colonists), controls on the right
+   (date, speed, Save / Load, Build). Children keep their own pixel style. */
+.top-bar {
+  position: fixed; top: 12px; z-index: 20;
+  display: flex; align-items: center; gap: 12px;
+}
+#top-left { left: 12px; }
+#top-right { right: 12px; }
+
+/* Shared look of the non-interactive status boxes. */
+.stat-hud {
+  font: bold 14px/1 ui-monospace, Menlo, monospace; letter-spacing: 1px;
+  color: var(--ui-text); background: var(--ui-bg);
+  border: 2px solid var(--ui-border-light); border-radius: 0;
+  box-shadow: 3px 3px 0 var(--ui-border);
+  padding: 8px 16px;
+  pointer-events: none; user-select: none; white-space: nowrap;
+}

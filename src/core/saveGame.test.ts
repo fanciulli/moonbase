@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import { GameMap } from './GameMap';
+import type { GameState } from './saveGame';
+import { parseSave, saveFileName, saveToJson, serializeGame, SAVE_FORMAT, SAVE_VERSION } from './saveGame';
+
+function sampleMap(): GameMap {
+  const map = new GameMap(4, 3);
+  map.place('small-residential', 0, 0);
+  map.place('large-residential', 3, 2);
+  map.place('medium-residential', 1, 2);
+  return map;
+}
+
+/** 2 Mar 2051: one year, one month and one day after the start. */
+const DAY = 360 + 30 + 1;
+
+function sampleState(): GameState {
+  return { map: sampleMap(), credits: 250, day: DAY, colonists: 300 };
+}
+
+/** Valid save as a plain object, to be tampered with by the rejection tests. */
+function validSave(): any {
+  return JSON.parse(saveToJson(sampleState()));
+}
+
+describe('serializeGame', () => {
+  it('captures dimensions, terrain, buildings, credits, date and colonists', () => {
+    const now = new Date('2026-12-07T10:20:30Z');
+    const data = serializeGame(sampleState(), now);
+    expect(data.format).toBe(SAVE_FORMAT);
+    expect(data.version).toBe(SAVE_VERSION);
+    expect(data.savedAt).toBe('2026-12-07T10:20:30.000Z');
+    expect(data.credits).toBe(250);
+    expect(data.date).toEqual({ year: 2051, month: 2, day: 2 });
+    expect(data.colonists).toBe(300);
+    expect(data.map.width).toBe(4);
+    expect(data.map.height).toBe(3);
+    expect(data.map.terrain).toHaveLength(12);
+    expect(data.map.terrain.every((t) => t === 'regolith')).toBe(true);
+    expect(data.map.buildings).toEqual([
+      { type: 'small-residential', x: 0, y: 0 },
+      { type: 'large-residential', x: 3, y: 2 },
+      { type: 'medium-residential', x: 1, y: 2 },
+    ]);
+  });
+});
+
+describe('parseSave', () => {
+  it('round-trips a map with buildings, credits, date and colonists', () => {
+    const original = sampleMap();
+    const { map, credits, day, colonists } = parseSave(saveToJson({ ...sampleState(), map: original }));
+    expect(credits).toBe(250);
+    expect(day).toBe(DAY);
+    expect(colonists).toBe(300);
+    expect(map.width).toBe(4);
+    expect(map.height).toBe(3);
+    expect(map.buildings.map(({ type, x, y }) => ({ type, x, y }))).toEqual(
+      original.buildings.map(({ type, x, y }) => ({ type, x, y })),
+    );
+    expect(map.tileAt(3, 2)!.building?.type).toBe('large-residential');
+    expect(map.tileAt(1, 1)!.building).toBeNull();
+    expect(map.housingCapacity).toBe(20 + 1000 + 100); // rebuilt from the building types
+  });
+
+  it('round-trips an empty map with zero credits', () => {
+    const { map, credits, day, colonists } = parseSave(
+      saveToJson({ map: new GameMap(2, 5), credits: 0, day: 0, colonists: 0 }),
+    );
+    expect(credits).toBe(0);
+    expect(day).toBe(0);
+    expect(colonists).toBe(0);
+    expect(map.width).toBe(2);
+    expect(map.height).toBe(5);
+    expect(map.buildings).toHaveLength(0);
+  });
+
+  const reject = (mutate: (s: any) => void, message: RegExp) => {
+    const s = validSave();
+    mutate(s);
+    expect(() => parseSave(JSON.stringify(s))).toThrow(message);
+  };
+
+  it('rejects invalid JSON', () => {
+    expect(() => parseSave('{not json')).toThrow(/not valid JSON/);
+  });
+
+  it('rejects non-object JSON', () => {
+    expect(() => parseSave('[1, 2]')).toThrow(/expected a JSON object/);
+  });
+
+  it('rejects a wrong format', () => {
+    reject((s) => (s.format = 'other-game'), /not a Moonbase save/);
+  });
+
+  it('rejects an unsupported version', () => {
+    reject((s) => (s.version = 99), /Unsupported save version/);
+  });
+
+  it('loads a version 1 save: start date, starting colonists up to the housing capacity', () => {
+    const v1 = validSave();
+    v1.version = 1;
+    delete v1.date;
+    delete v1.colonists;
+    expect(parseSave(JSON.stringify(v1))).toMatchObject({ credits: 250, day: 0, colonists: 100 });
+    v1.map.buildings = [{ type: 'small-residential', x: 0, y: 0 }];
+    expect(parseSave(JSON.stringify(v1)).colonists).toBe(20);
+  });
+
+  it('rejects an invalid date', () => {
+    reject((s) => delete s.date, /date must be a valid game date/);
+    reject((s) => (s.date.day = 31), /date must be a valid game date/);
+    reject((s) => (s.date.month = 13), /date must be a valid game date/);
+    reject((s) => (s.date.year = 2049), /date must be a valid game date/);
+  });
+
+  it('rejects invalid colonists', () => {
+    reject((s) => (s.colonists = -1), /colonists must be a non-negative integer/);
+    reject((s) => (s.colonists = 2.5), /colonists must be a non-negative integer/);
+    reject((s) => (s.colonists = 1456), /past the overcrowding limit/); // 130% of 1120
+  });
+
+  it('loads an overcrowded colony below the limit', () => {
+    const s = validSave();
+    s.colonists = 1455;
+    expect(parseSave(JSON.stringify(s)).colonists).toBe(1455);
+  });
+
+  it('rejects an unknown building type', () => {
+    reject((s) => (s.map.buildings[0].type = 'castle'), /unknown type "castle"/);
+  });
+
+  it('rejects overlapping buildings', () => {
+    reject((s) => s.map.buildings.push({ type: 'small-residential', x: 0, y: 0 }), /overlaps/);
+  });
+
+  it('rejects buildings outside the map', () => {
+    reject((s) => (s.map.buildings[0].x = 4), /outside the map/);
+  });
+
+  it('rejects non-integer building coordinates', () => {
+    reject((s) => (s.map.buildings[0].y = 0.5), /invalid coordinates/);
+  });
+
+  it('rejects negative credits', () => {
+    reject((s) => (s.credits = -1), /credits must be a non-negative integer/);
+  });
+
+  it('rejects non-integer credits', () => {
+    reject((s) => (s.credits = 1.5), /credits must be a non-negative integer/);
+  });
+
+  it('rejects a terrain length mismatch', () => {
+    reject((s) => s.map.terrain.pop(), /terrain must list exactly 12 tiles/);
+  });
+
+  it('rejects an unknown terrain', () => {
+    reject((s) => (s.map.terrain[5] = 'lava'), /unknown terrain "lava" at tile 5/);
+  });
+
+  it('rejects invalid map dimensions', () => {
+    reject((s) => (s.map.width = 0), /map size/);
+    reject((s) => (s.map.height = 2.5), /map size/);
+    reject((s) => (s.map.width = 100000), /map size/);
+  });
+
+  it('rejects a missing map', () => {
+    reject((s) => delete s.map, /missing map/);
+  });
+});
+
+describe('saveFileName', () => {
+  it('uses the local date and time', () => {
+    expect(saveFileName(new Date(2026, 0, 5, 7, 8, 9))).toBe('moonbase-save-20260105-070809.json');
+  });
+});

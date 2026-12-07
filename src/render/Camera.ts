@@ -2,20 +2,21 @@ import type { Application, Container, FederatedPointerEvent } from 'pixi.js';
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 8;
-const PAN_SPEED = 600; // pixel schermo al secondo (tastiera)
-const PINCH_STEP = 40; // deltaY accumulato necessario per un livello di zoom
+const PAN_SPEED = 600; // screen pixels per second (keyboard)
+const PINCH_STEP = 40; // accumulated deltaY needed for one zoom level
+const CLICK_TOLERANCE = 4; // screen pixels within which a drag still counts as a click
 
 /**
- * Camera 2D per la vista isometrica.
+ * 2D camera for the isometric view.
  *
- * Lo zoom è sempre intero (1x..8x) e la posizione è arrotondata al pixel,
- * così la pixel art resta nitida senza artefatti di campionamento.
+ * Zoom is always an integer (1x..8x) and the position is rounded to the pixel,
+ * so pixel art stays crisp without sampling artifacts.
  *
- * Controlli (pensati per MacBook):
- * - trascinamento con il mouse / trackpad -> pan
- * - scroll a due dita -> pan
- * - pinch (wheel con ctrlKey) oppure tasti +/- -> zoom attorno al cursore
- * - frecce / WASD -> pan
+ * Controls (designed for the MacBook):
+ * - mouse / trackpad drag -> pan
+ * - two-finger scroll -> pan
+ * - pinch (wheel with ctrlKey) or +/- keys -> zoom around the cursor
+ * - arrows / WASD -> pan
  */
 export class Camera {
   private zoom = 2;
@@ -25,6 +26,7 @@ export class Camera {
   private pinchAccumulator = 0;
   private readonly keys = new Set<string>();
   private lastPointer = { x: 0, y: 0 };
+  private dragDistance = 0;
 
   constructor(
     private readonly app: Application,
@@ -38,7 +40,12 @@ export class Camera {
     return this.zoom;
   }
 
-  /** Centra la camera su un punto in coordinate mondo. */
+  /** True if the last pointer press turned into a drag (pan) rather than a click. */
+  get wasDrag(): boolean {
+    return this.dragDistance > CLICK_TOLERANCE;
+  }
+
+  /** Centers the camera on a point in world coordinates. */
   centerOn(wx: number, wy: number) {
     this.world.position.set(
       this.app.screen.width / 2 - wx * this.zoom,
@@ -47,7 +54,7 @@ export class Camera {
     this.snap();
   }
 
-  /** Imposta lo zoom mantenendo fermo il punto schermo (sx, sy). */
+  /** Sets the zoom keeping the screen point (sx, sy) fixed. */
   setZoom(level: number, sx = this.app.screen.width / 2, sy = this.app.screen.height / 2) {
     const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(level)));
     if (next === this.zoom) return;
@@ -59,7 +66,7 @@ export class Camera {
     this.snap();
   }
 
-  /** Aggiornamento per frame (pan da tastiera). dt in secondi. */
+  /** Per-frame update (keyboard pan). dt in seconds. */
   update(dt: number) {
     let dx = 0;
     let dy = 0;
@@ -87,10 +94,15 @@ export class Camera {
       this.dragging = true;
       this.dragStart = { x: e.global.x, y: e.global.y };
       this.worldStart = { x: this.world.x, y: this.world.y };
+      this.dragDistance = 0;
     });
     stage.on('pointermove', (e: FederatedPointerEvent) => {
       this.lastPointer = { x: e.global.x, y: e.global.y };
       if (!this.dragging) return;
+      this.dragDistance = Math.max(
+        this.dragDistance,
+        Math.hypot(e.global.x - this.dragStart.x, e.global.y - this.dragStart.y),
+      );
       this.world.position.set(
         this.worldStart.x + (e.global.x - this.dragStart.x),
         this.worldStart.y + (e.global.y - this.dragStart.y),
@@ -110,14 +122,14 @@ export class Camera {
         const sx = e.clientX - rect.left;
         const sy = e.clientY - rect.top;
         if (e.ctrlKey) {
-          // Pinch sul trackpad (o ctrl + rotella del mouse): zoom a scatti interi.
+          // Trackpad pinch (or ctrl + mouse wheel): zoom in integer steps.
           this.pinchAccumulator += e.deltaY;
           if (Math.abs(this.pinchAccumulator) >= PINCH_STEP) {
             this.setZoom(this.zoom + (this.pinchAccumulator < 0 ? 1 : -1), sx, sy);
             this.pinchAccumulator = 0;
           }
         } else {
-          // Scroll a due dita: pan.
+          // Two-finger scroll: pan.
           this.world.x -= e.deltaX;
           this.world.y -= e.deltaY;
           this.snap();

@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "marked": "^18.4.0",
     "pixi.js": "^8.23.0"
   },
   "devDependencies": {

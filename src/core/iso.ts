@@ -1,11 +1,11 @@
 /**
- * Matematica della proiezione isometrica 2:1 (dimetrica "pixel art").
+ * Math for the 2:1 isometric projection ("pixel art" dimetric).
  *
- * Convenzioni:
- * - Coordinate di mappa (tile): x cresce verso destra-basso, y verso sinistra-basso.
- * - Coordinate mondo (pixel, prima dello zoom): l'origine è il vertice superiore
- *   del tile (0,0). Il rombo del tile (x,y) occupa il rettangolo
- *   [sx - TILE_W/2, sx + TILE_W/2] x [sy, sy + TILE_H], con (sx, sy) = tileToWorld(x, y).
+ * Conventions:
+ * - Map coordinates (tiles): x grows towards bottom-right, y towards bottom-left.
+ * - World coordinates (pixels, before zoom): the origin is the top vertex of
+ *   tile (0,0). The diamond of tile (x,y) fills the rectangle
+ *   [sx - TILE_W/2, sx + TILE_W/2] x [sy, sy + TILE_H], with (sx, sy) = tileToWorld(x, y).
  */
 
 export const TILE_W = 32;
@@ -18,31 +18,31 @@ export interface Point {
   y: number;
 }
 
-/** Vertice superiore del rombo del tile (x, y) in coordinate mondo. */
+/** Top vertex of the diamond of tile (x, y), in world coordinates. */
 export function tileToWorld(x: number, y: number): Point {
   return { x: (x - y) * HALF_W, y: (x + y) * HALF_H };
 }
 
-/** Coordinate di tile frazionarie corrispondenti a un punto mondo. */
+/** Fractional tile coordinates of a world point. */
 export function worldToTileFloat(wx: number, wy: number): Point {
   const a = wx / HALF_W;
   const b = wy / HALF_H;
   return { x: (a + b) / 2, y: (b - a) / 2 };
 }
 
-/** Tile (intero) che contiene il punto mondo. */
+/** Tile (integer) containing the world point. */
 export function worldToTile(wx: number, wy: number): Point {
   const f = worldToTileFloat(wx, wy);
   return { x: Math.floor(f.x), y: Math.floor(f.y) };
 }
 
-/** Centro del rombo del tile (x, y) in coordinate mondo. */
+/** Center of the diamond of tile (x, y), in world coordinates. */
 export function tileCenter(x: number, y: number): Point {
   const p = tileToWorld(x, y);
   return { x: p.x, y: p.y + HALF_H };
 }
 
-/** Dimensioni (bounding box) dell'intera mappa in coordinate mondo. */
+/** Bounding box of the whole map, in world coordinates. */
 export function mapBounds(width: number, height: number) {
   return {
     minX: -height * HALF_W,

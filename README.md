@@ -1,8 +1,8 @@
 # Moonbase
 
-Simulatore isometrico in pixel art di una base lunare, in stile Sim City.
+Isometric pixel art lunar base simulator, in the style of Sim City.
 
-## Sviluppo
+## Development
 ```bash
 npm install
 npm run dev      # http://localhost:5173
@@ -16,9 +16,17 @@ docker build -t moonbase .
 docker run --rm -p 8080:80 moonbase   # http://localhost:8080
 ```
 
-## Controlli
-- Trascinamento o scroll a due dita: sposta la visuale
-- Pinch o `+` / `-`: zoom
-- Frecce o WASD: sposta la visuale
+## Controls
+- Drag or two-finger scroll: move the view
+- Pinch or `+` / `-`: zoom
+- Arrows or WASD: move the view
+- **Build** (top right): open the building catalog; pick a building, then click a tile to place it
+- Esc or right-click: cancel placement
+- **Help** (top right): the game rules, also in [`docs/game-rules.md`](docs/game-rules.md)
+- **Save / Load** (top right): download the game as a JSON file, or load one
+- Speed selector (top right): pause, normal (1 day every 5 s), fast (2.5 s), max (1 s); the current date is shown next to it
+- Credits (top left): you start with 1000; each building has a cost; every month colonists pay 0.1 credits each in taxes
+- Colonists (top left): the population; it grows by about 1% a month. Red border = not enough housing
+  (click it for details): build residences, because at 30% over the housing capacity the game is over
 
-Il contesto di progetto per Claude è in [`.claude/`](.claude/CLAUDE.md).
+Project context for Claude lives in [`.claude/`](.claude/CLAUDE.md).
