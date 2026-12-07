@@ -1,0 +1,22 @@
+{
+  "name": "moonbase",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Moonbase: simulatore isometrico di base lunare in pixel art, stile Sim City",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "pixi.js": "^8.23.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
+  }
+}

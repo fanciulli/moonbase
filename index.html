@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Moonbase</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d17; }
+      canvas { display: block; image-rendering: pixelated; }
+      #hud {
+        position: fixed; left: 8px; bottom: 8px;
+        font: 12px/1.4 ui-monospace, Menlo, monospace; color: #c8cbe0;
+        background: rgba(11, 13, 23, 0.7); padding: 4px 8px; pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="hud"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
