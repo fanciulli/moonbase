@@ -1,26 +1,35 @@
 import { Application, Container, TextureStyle } from 'pixi.js';
 import type { BuildingId } from './core/buildings';
-import { OVERCROWDING_LIMIT_PERCENT } from './core/Colony';
+import {
+  JOBS_WARNING_PERCENT,
+  jobsPercent,
+  MIN_JOBS_PERCENT,
+  OVERCROWDING_LIMIT_PERCENT,
+  overpopulationThreshold,
+} from './core/Colony';
 import { GameClock } from './core/GameClock';
-import { buildingType } from './core/GameMap';
-import { mapBounds, worldToTile } from './core/iso';
+import { buildingType, footprintOrigin } from './core/GameMap';
+import { mapBounds, worldToTileFloat } from './core/iso';
 import { newGame } from './core/newGame';
 import type { GameState } from './core/saveGame';
 import { Simulation } from './core/Simulation';
 import { Wallet } from './core/Wallet';
 import { BuildingLayer } from './render/BuildingLayer';
 import { Camera } from './render/Camera';
-import { IsoGrid } from './render/IsoGrid';
+import { IsoGrid, regolithVariant } from './render/IsoGrid';
 import { PALETTE } from './render/palette';
 import { createTileTextures } from './render/pixelTiles';
 import { BuildPanel } from './ui/BuildPanel';
-import { ColonistsHud } from './ui/ColonistsHud';
+import { ColonyHud } from './ui/ColonyHud';
 import { CreditsHud, formatCredits } from './ui/CreditsHud';
 import { formatNumber } from './ui/format';
 import { GameOver } from './ui/GameOver';
+import type { ColonyStatus } from './ui/colonyStatus';
 import { HelpPanel } from './ui/HelpPanel';
+import { StatusPanel } from './ui/StatusPanel';
 import { topBar } from './ui/layout';
 import { SavePanel } from './ui/SavePanel';
+import { TileInfo } from './ui/TileInfo';
 import { TimeControls } from './ui/TimeControls';
 import { Toast } from './ui/Toast';
 
@@ -62,12 +71,13 @@ async function main() {
   const clock = new GameClock('normal');
 
   const creditsHud = new CreditsHud();
-  const colonistsHud = new ColonistsHud();
+  const colonyHud = new ColonyHud();
   const timeControls = new TimeControls();
   const toast = new Toast();
   const buildPanel = new BuildPanel();
   const gameOver = new GameOver();
   const helpPanel = new HelpPanel();
+  const statusPanel = new StatusPanel(colonyHud.element);
   wallet.onChange = (credits) => {
     creditsHud.set(credits);
     buildPanel.setCredits(credits);
@@ -77,25 +87,26 @@ async function main() {
   timeControls.setSpeed(clock.speed);
   timeControls.onSpeedChange = (speed) => (clock.speed = speed);
 
-  /** Refreshes the date and colonists display. */
+  /** Refreshes the date, the Colonists button and the status panel. */
   function updateStatus() {
     timeControls.setDate(sim.date);
-    colonistsHud.set(sim.colonists, sim.overcrowded);
+    const status: ColonyStatus = {
+      colonists: sim.colonists,
+      housing: sim.capacity,
+      overcrowded: sim.overcrowded,
+      overpopulationAt: overpopulationThreshold(sim.capacity),
+      powerGeneration: sim.powerGeneration,
+      powerConsumption: sim.powerConsumption,
+      powerShortage: sim.powerShortage,
+      jobs: sim.jobs,
+      jobShortage: sim.jobShortage,
+      jobsPercent: jobsPercent(sim.jobs, sim.colonists),
+      jobsWarningPercent: JOBS_WARNING_PERCENT,
+      minJobsPercent: MIN_JOBS_PERCENT,
+    };
+    colonyHud.set(status);
+    statusPanel.set(status);
   }
-
-  colonistsHud.onClick = () => {
-    const free = sim.capacity - sim.colonists;
-    if (sim.overcrowded) {
-      toast.show(
-        `Not enough housing: ${formatNumber(sim.colonists)} colonists for ${formatNumber(sim.capacity)} places. ` +
-          `Build new residences!`,
-        'error',
-        4000,
-      );
-    } else {
-      toast.show(`Housing: ${formatNumber(free)} free places (${formatNumber(sim.capacity)} in total)`);
-    }
-  };
   updateStatus();
 
   const savePanel = new SavePanel({
@@ -104,7 +115,7 @@ async function main() {
   });
 
   // Top bars: status on the left; date, speed and panel buttons on the right.
-  topBar('left').append(creditsHud.element, colonistsHud.element);
+  topBar('left').append(creditsHud.element);
   topBar('right').append(timeControls.element, helpPanel.button, savePanel.button, buildPanel.button);
 
   /** Replaces the current game with `state` (a loaded save or a new game). */
@@ -129,14 +140,24 @@ async function main() {
     updateStatus();
     hovered = null;
     grid.setHighlight(null);
+    updateTileInfo();
     toast.show(message);
   }
 
-  /** Overpopulation: stops the game and shows the message; a click starts a new game. */
+  /** Game over (overpopulation or unemployment): stops the game and shows why; a click starts a new game. */
   function endGame() {
     cancelPlacement();
     for (const panel of panels) panel.close();
     toast.hide();
+    if (sim.gameOverReason === 'unemployment') {
+      gameOver.show(
+        'Unemployment',
+        `Only ${formatNumber(sim.jobs)} jobs for ${formatNumber(sim.colonists)} colonists: ` +
+          `fewer than ${MIN_JOBS_PERCENT}% of the colonists have work. ` +
+          `The economy collapsed and the colony had to be abandoned.`,
+      );
+      return;
+    }
     gameOver.show(
       'Overpopulation',
       `The base has ${formatNumber(sim.colonists)} colonists but housing for only ` +
@@ -147,7 +168,7 @@ async function main() {
   gameOver.onRestart = () => startGame(newGame(), 'New game started');
 
   // Only one panel open at a time.
-  const panels = [buildPanel, savePanel, helpPanel];
+  const panels = [buildPanel, savePanel, helpPanel, statusPanel];
   for (const panel of panels) {
     panel.button.addEventListener('click', () => {
       if (!panel.isOpen) return;
@@ -155,31 +176,54 @@ async function main() {
     });
   }
 
-  const hud = document.getElementById('hud')!;
+  const tileInfo = new TileInfo();
+  /** Tile under the pointer, null when the pointer is off the map. */
   let hovered: { x: number; y: number } | null = null;
+  /** Fractional tile position of the pointer, to center multi-tile footprints on it. */
+  let pointerTile = { x: 0, y: 0 };
   /** Building chosen in the Build panel, waiting to be placed. */
   let placing: BuildingId | null = null;
 
+  /** Origin of the footprint of the building being placed, centered on the pointer. */
+  function placementOrigin(type: BuildingId) {
+    const { w, h } = buildingType(type).footprint;
+    return footprintOrigin(pointerTile.x, pointerTile.y, w, h);
+  }
+
   function updateGhost() {
-    buildingLayer.setGhost(
-      placing && hovered
-        ? { type: placing, ...hovered, valid: map.canPlace(placing, hovered.x, hovered.y) }
-        : null,
-    );
+    if (!placing || !hovered) {
+      buildingLayer.setGhost(null);
+      return;
+    }
+    const o = placementOrigin(placing);
+    // Red when any tile of the footprint is taken or off the map.
+    buildingLayer.setGhost({ type: placing, ...o, valid: map.canPlace(placing, o.x, o.y) });
   }
 
   /** Updates the tile under the pointer from screen (canvas) coordinates. */
   function hoverAt(sx: number, sy: number) {
     const local = world.toLocal({ x: sx, y: sy });
-    const t = worldToTile(local.x, local.y);
+    pointerTile = worldToTileFloat(local.x, local.y);
+    const t = { x: Math.floor(pointerTile.x), y: Math.floor(pointerTile.y) };
     hovered = grid.isInside(t.x, t.y) ? t : null;
-    grid.setHighlight(hovered);
+    updateTileInfo();
+    // While placing, the preview shows the footprint: no single-tile highlight.
+    grid.setHighlight(placing ? null : hovered);
     updateGhost();
+  }
+
+  /** Shows what is on the tile under the pointer in the bottom-left triangle. */
+  function updateTileInfo() {
+    if (!hovered) return tileInfo.showNothing();
+    const b = map.tileAt(hovered.x, hovered.y)?.building;
+    if (b) tileInfo.showBuilding(buildingType(b.type), hovered.x, hovered.y);
+    else tileInfo.showEmpty(regolithVariant(hovered.x, hovered.y), hovered.x, hovered.y);
   }
 
   function cancelPlacement() {
     placing = null;
     updateGhost();
+    grid.setHighlight(hovered);
   }
 
   buildPanel.onSelect = (id, pointer) => {
@@ -200,7 +244,9 @@ async function main() {
     // A drag is a camera pan, not a placement click.
     if (!placing || camera.wasDrag || e.button !== 0) return;
     hoverAt(e.global.x, e.global.y);
-    if (!hovered || !map.canPlace(placing, hovered.x, hovered.y)) return; // stay in placement mode
+    const origin = placementOrigin(placing);
+    // Footprint not free (or not all on the map): nothing is built, stay in placement mode.
+    if (!hovered || !map.canPlace(placing, origin.x, origin.y)) return;
     const type = buildingType(placing);
     if (!wallet.canAfford(type.cost)) {
       toast.show(
@@ -211,10 +257,11 @@ async function main() {
       cancelPlacement();
       return;
     }
-    const b = map.place(placing, hovered.x, hovered.y)!;
+    const b = map.place(placing, origin.x, origin.y)!;
     wallet.spend(type.cost);
     buildingLayer.addBuilding(b);
     updateStatus();
+    updateTileInfo();
     cancelPlacement();
   });
 
@@ -227,6 +274,8 @@ async function main() {
     cancelPlacement();
   });
 
+  const WINDOW_ANIMATION_MS = 1000;
+  let windowTimer = 0;
   app.ticker.add((ticker) => {
     camera.update(ticker.deltaMS / 1000);
 
@@ -240,11 +289,15 @@ async function main() {
     if (days > 0) updateStatus();
     if (sim.gameOver && !gameOver.isOpen) endGame();
 
-    hud.textContent =
-      `Tile: ${hovered ? `${hovered.x}, ${hovered.y}` : '—'}  ·  Zoom: ${camera.zoomLevel}x  ·  ` +
-      (placing
-        ? 'Click to build, Esc or right-click to cancel'
-        : 'Drag or scroll to move, pinch or +/- to zoom');
+    // Window lights: a few buildings change lighting every second, while time runs.
+    if (clock.speed !== 'paused' && !gameOver.isOpen) {
+      windowTimer += ticker.deltaMS;
+      if (windowTimer >= WINDOW_ANIMATION_MS) {
+        windowTimer %= WINDOW_ANIMATION_MS;
+        buildingLayer.animateWindows();
+      }
+    }
+
   });
 
   // Handy for debugging from the browser console.
@@ -265,6 +318,8 @@ async function main() {
     buildPanel,
     savePanel,
     helpPanel,
+    statusPanel,
+    tileInfo,
     toast,
   };
 }

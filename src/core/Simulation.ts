@@ -1,13 +1,18 @@
 import { dateFromDays, isFirstOfMonth, type GameDate } from './calendar';
 import {
   dailyBirths,
+  isJobShortage,
+  isMassUnemployment,
   isOvercrowded,
   isOverpopulated,
+  isPowerShortage,
   monthlyTax,
   type Rng,
 } from './Colony';
 import type { GameMap } from './GameMap';
 import type { Wallet } from './Wallet';
+
+export type GameOverReason = 'overpopulation' | 'unemployment';
 
 /** What happened in one simulated day. */
 export interface DayReport {
@@ -40,14 +45,48 @@ export class Simulation {
     return this.map.housingCapacity;
   }
 
+  /** Power produced by the generators, in kW. */
+  get powerGeneration(): number {
+    return this.map.totals.powerGeneration;
+  }
+
+  /** Power used by the buildings, in kW. */
+  get powerConsumption(): number {
+    return this.map.totals.powerConsumption;
+  }
+
+  get jobs(): number {
+    return this.map.totals.jobs;
+  }
+
+  /** Alarm: the buildings use more power than the generators produce. */
+  get powerShortage(): boolean {
+    return isPowerShortage(this.powerConsumption, this.powerGeneration);
+  }
+
+  /** Warning: jobs for fewer than 60% of the colonists. */
+  get jobShortage(): boolean {
+    return isJobShortage(this.jobs, this.colonists);
+  }
+
   /** More colonists than housing places. */
   get overcrowded(): boolean {
     return isOvercrowded(this.colonists, this.capacity);
   }
 
-  /** Colonists 30% or more above the housing places: the game is lost. */
+  /** The game is lost (see `gameOverReason`). */
   get gameOver(): boolean {
-    return isOverpopulated(this.colonists, this.capacity);
+    return this.gameOverReason !== null;
+  }
+
+  /**
+   * Why the game is lost, or null: overpopulation (colonists 30% or more over
+   * the housing places) or unemployment (jobs for fewer than half of the colonists).
+   */
+  get gameOverReason(): GameOverReason | null {
+    if (isOverpopulated(this.colonists, this.capacity)) return 'overpopulation';
+    if (isMassUnemployment(this.jobs, this.colonists)) return 'unemployment';
+    return null;
   }
 
   /**

@@ -1,20 +1,26 @@
-import { BUILDINGS, type BuildingId, type BuildingType } from '../core/buildings';
+import { BUILDINGS, CATEGORIES, type BuildingId, type BuildingSize, type BuildingType } from '../core/buildings';
 import { createBuildingSprite } from '../render/buildingSprites';
 import { formatCredits } from './CreditsHud';
-import { formatNumber } from './format';
+import { formatNumber, formatPower } from './format';
+import { pixelIcon } from './icons';
 import { applyUiColors } from './theme';
 import './money.css';
 import './time.css';
 
 /** Side of the square icon frame, in CSS pixels: every building icon gets the same frame. */
-const ICON_BOX = 192;
+const ICON_BOX = 160;
 /**
- * Fraction of the frame (per axis) an icon may fill; default 1. Smaller
+ * Fraction of the frame (per axis) an icon may fill, by building size. Small
  * buildings use less of the frame, so the catalog still hints at their size.
  */
-const ICON_FILL: Partial<Record<BuildingId, number>> = {
-  'small-residential': 0.5,
-};
+const ICON_FILL: Record<BuildingSize, number> = { small: 0.5, medium: 1, large: 1 };
+
+/** Main figure of a building, shown as a badge inside its icon frame. */
+function mainFigure(b: BuildingType): { text: string; title: string } {
+  if (b.housing) return { text: `Houses ${formatNumber(b.housing)}`, title: `Houses ${formatNumber(b.housing)} colonists` };
+  if (b.powerGeneration) return { text: `+${formatPower(b.powerGeneration)}`, title: `Produces ${formatPower(b.powerGeneration)}` };
+  return { text: `Jobs ${formatNumber(b.jobs)}`, title: `Gives jobs to ${formatNumber(b.jobs)} colonists` };
+}
 
 /**
  * Always-visible "Build" button (top-right bar) and building catalog
@@ -45,10 +51,19 @@ export class BuildPanel {
     this.panel.setAttribute('role', 'dialog');
     this.panel.setAttribute('aria-label', 'Build');
 
-    const grid = document.createElement('div');
-    grid.className = 'build-grid';
-    for (const b of BUILDINGS) grid.appendChild(this.card(b));
-    this.panel.appendChild(grid);
+    // One section per category, in catalog order.
+    for (const category of CATEGORIES) {
+      const section = document.createElement('section');
+      section.className = 'build-section';
+      const heading = document.createElement('h2');
+      heading.className = 'build-section-title';
+      heading.textContent = category.name;
+      const grid = document.createElement('div');
+      grid.className = 'build-grid';
+      for (const b of BUILDINGS) if (b.category === category.id) grid.appendChild(this.card(b));
+      section.append(heading, grid);
+      this.panel.appendChild(section);
+    }
 
     root.append(this.panel, this.button);
 
@@ -88,7 +103,8 @@ export class BuildPanel {
     }
   }
 
-  private card({ id, name, cost, capacity }: BuildingType): HTMLButtonElement {
+  private card(type: BuildingType): HTMLButtonElement {
+    const { id, name, cost, size } = type;
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'build-card';
@@ -97,19 +113,23 @@ export class BuildPanel {
     const frame = document.createElement('div');
     frame.className = 'build-icon-frame';
     frame.style.width = frame.style.height = `${ICON_BOX}px`;
-    const canvas = cropToContent(createBuildingSprite(id).canvas);
     // Largest integer scale that fits the frame: pixels stay crisp and square.
-    const fit = ICON_BOX * (ICON_FILL[id] ?? 1);
-    const scale = Math.max(1, Math.floor(fit / Math.max(canvas.width, canvas.height)));
-    canvas.className = 'build-icon';
-    canvas.style.width = `${canvas.width * scale}px`;
-    canvas.style.height = `${canvas.height * scale}px`;
-    // Housing capacity, as a badge inside the icon frame.
-    const housing = document.createElement('span');
-    housing.className = 'build-capacity';
-    housing.textContent = `Houses ${formatNumber(capacity)}`;
-    housing.title = `Houses ${formatNumber(capacity)} colonists`;
-    frame.append(canvas, housing);
+    const canvas = pixelIcon(createBuildingSprite(id).canvas, ICON_BOX * ICON_FILL[size], 'build-icon');
+    // Main figure (housing, power or jobs) as a badge inside the icon frame.
+    const figure = mainFigure(type);
+    const badge = document.createElement('span');
+    badge.className = 'build-capacity';
+    badge.textContent = figure.text;
+    badge.title = figure.title;
+    frame.append(canvas, badge);
+    if (type.powerConsumption) {
+      // Power used, as a second badge.
+      const use = document.createElement('span');
+      use.className = 'build-power-use';
+      use.textContent = `−${formatPower(type.powerConsumption)}`;
+      use.title = `Uses ${formatPower(type.powerConsumption)}`;
+      frame.append(use);
+    }
 
     const label = document.createElement('span');
     label.className = 'build-label';
@@ -127,25 +147,4 @@ export class BuildPanel {
     });
     return card;
   }
-}
-
-/** Copy of the canvas cropped to the bounding box of its non-transparent pixels. */
-function cropToContent(src: HTMLCanvasElement): HTMLCanvasElement {
-  const { data } = src.getContext('2d')!.getImageData(0, 0, src.width, src.height);
-  let minX = src.width, minY = src.height, maxX = -1, maxY = -1;
-  for (let y = 0; y < src.height; y++) {
-    for (let x = 0; x < src.width; x++) {
-      if (data[(y * src.width + x) * 4 + 3] === 0) continue;
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
-      minY = Math.min(minY, y);
-      maxY = Math.max(maxY, y);
-    }
-  }
-  if (maxX < 0) return src;
-  const out = document.createElement('canvas');
-  out.width = maxX - minX + 1;
-  out.height = maxY - minY + 1;
-  out.getContext('2d')!.drawImage(src, -minX, -minY);
-  return out;
 }

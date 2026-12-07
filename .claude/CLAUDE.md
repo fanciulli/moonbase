@@ -52,74 +52,128 @@ arborist bug (`reading 'edgesOut'`); `npx npm@11 install` works. `npm ci` with n
   - `iso.ts`: 2:1 isometric projection, 32x16 px tiles. `tileToWorld(x,y)` returns
     the top vertex of the diamond; `worldToTile` is its inverse. x goes bottom-right,
     y goes bottom-left.
-  - `buildings.ts`: catalog of buildable buildings (id, name, footprint, cost in credits:
-    Small 10, Medium 100, Large 500; housing capacity: Small 20, Medium 100, Large 1000).
+  - `buildings.ts`: catalog of buildable buildings, 3 categories (`CATEGORIES`) x 3 sizes:
+    `residential` (housing + power consumption), `power` (solar generators: power generation),
+    `commercial` (jobs + power consumption). Ids `${size}-${residential|solar|commercial}`. Per size: cost 10 / 100 / 500,
+    main figure 20 / 100 / 1000 (places, kW or jobs). Every type has `housing`,
+    `powerGeneration`, `powerConsumption`, `jobs` (0 when not relevant).
   - `calendar.ts`: game calendar from 1 Jan 2050, 12 months x 30 days; time is an integer
     day count since the start (`dateFromDays`/`daysFromDate`, `formatDate` → "1 Jan 2050").
   - `GameClock.ts`: real time → whole game days by speed (`paused`, `normal` 5 s/day,
     `fast` 2.5 s, `max` 1 s); at most 3 days per update.
   - `Colony.ts`: daily births (each colonist 1%/30 per day, binomial,
     **not** capped by housing; `Rng` injectable), `monthlyTax` = floor(colonists / 10),
-    `isOvercrowded` (colonists > places), `isOverpopulated` (≥ 30% over the places: game over).
+    `isOvercrowded` (colonists > places), `isOverpopulated` (≥ 30% over the places: game over),
+    `overpopulationThreshold`, `isPowerShortage` (consumption > generation, alarm),
+    `jobsPercent`, `isJobShortage` (jobs < `JOBS_WARNING_PERCENT` 60% of colonists, warning),
+    `isMassUnemployment` (jobs < `MIN_JOBS_PERCENT` 50% of colonists: game over).
   - `Simulation.ts`: game state advanced one day at a time (`advanceDay()`: births, then
     taxes into the wallet when a month ends). Holds `map`, `wallet`, `day`, `colonists`;
-    `overcrowded` / `gameOver` getters; `advanceDay()` does nothing once the game is over.
-  - `newGame.ts`: start state: 64x64 map with a Medium Residential at the center,
-    1000 credits, 100 colonists, day 0.
+    `overcrowded` / `gameOver` / `gameOverReason` ('overpopulation' | 'unemployment', null while
+    playing) / `powerShortage` / `jobShortage` getters (plus `powerGeneration`,
+    `powerConsumption`, `jobs`); `advanceDay()` does nothing once the game is over.
+  - `newGame.ts`: start state: 64x64 map with a Medium Residential at the center (32,32), a
+    Medium Commercial in front of it at (32,34) and a Large Solar Generator at (27,32) (x 27..30),
+    one free column away
+    (100 places, 100 jobs, 200 kW used of 1000 produced), 1000 credits, 100 colonists, day 0.
   - `Wallet.ts`: player's credits (`STARTING_CREDITS` = 1000), `canAfford`/`spend`/`earn`, `onChange`.
   - `saveGame.ts`: versioned JSON save format (`format: 'moonbase-save'`, `version: 2`,
     credits, date `{year,month,day}`, colonists, map width/height, row-major terrain,
     buildings `{type,x,y}`); `parseSave` validates everything and rebuilds the `GameMap`
     (building ids are reassigned). v1 saves (no date/colonists) still load. Saves already
-    past the overcrowding limit are rejected.
+    past the overcrowding limit or below the employment limit (game over) are rejected.
   - `GameMap.ts`: map state. Every tile is a `Tile { terrain, building }`;
-    `canPlace`/`place` handle the footprint (origin = tile with minimum x and y).
-    `housingCapacity`: running total of the places, updated by `place` (O(1) to read; also
-    right after a new game or a loaded save, since both build the map through `place`).
+    `canPlace`/`place` handle the footprint (origin = tile with minimum x and y): every tile must
+    be on the map and free. Footprints by size (`FOOTPRINT_SIDE` in `buildings.ts`): small 1x1,
+    medium 2x2, large 4x4. `footprintOrigin(fx, fy, w, h)`: origin of a footprint centered on a
+    fractional tile position (the pointer). `depthKey(x, y, w, h)`: drawing order.
+    `totals` (housing, powerGeneration, powerConsumption, jobs) and `housingCapacity`: running
+    totals updated by `place` (O(1) to read; also right after a new game or a loaded save, since
+    both build the map through `place`).
 - `render/`: everything that uses PixiJS (or canvas to generate textures).
   - `palette.ts`: **all** the game's colors.
   - `pixelTiles.ts`: pixel art textures generated procedurally on canvas
     (diamond with 2:1 lines, regolith variants, highlight outline, map edges).
   - `buildingSprites.ts`: pixel art building sprites built from helpers: `Block` (inset
     diamond extruded into walls), `walls`/`flatRoof`, `onWall`, `windowGrid` (windows, doors,
-    bands following the wall slope). `anchor` is the point to align with `tileToWorld(x,y)`.
-    Buildings: Small Residential (three small modules in a triangle: miniature Medium blocks, 8x4 px
-    footprints, `Block.cx` sets each module's horizontal axis), Medium
-    Residential (3 storeys), Large Residential (glass tower with setback and spire). All 1x1 for now.
-  - `BuildingLayer.ts`: building sprites (zIndex = x+y depth of the front corner)
-    and the 50% "ghost" preview (tinted red if the tile can't be built on).
+    bands following the wall slope). `anchor` is the point to align with `tileToWorld(x,y)` of the
+    origin tile. `sprite(above, paint, n)` makes an n x n footprint canvas (n * 32 px wide, axis at
+    x = n * 16) and first draws `foundationPad`: dark worked ground over the whole footprint (inset
+    1 px), under every building, on the map and in the Build icons; `footBlock(n, …)` is a block on the whole footprint with the usual gap;
+    `faceColumns(b, step)` spreads window columns along both faces.
+    Small (1x1): Small Residential (three small modules in a triangle, 8x4 px footprints, `Block.cx`
+    sets each module's axis), Small Solar (1 row of panels), Small Commercial (1-storey shop).
+    Medium (2x2): Residential (4-storey block, flat roof), Solar (3 rows of panels),
+    Commercial (one row of shop windows, a billboard on each face, flat roof).
+    Large (4x4): Residential (16-storey glass tower, same 28 px section from the ground up, centered
+    on the footprint, spire; kept under 160 px tall so its icon fits the Build frame at 1x), Solar
+    (solar farm: 7 rows of panels), Commercial (cube on the whole footprint, 3 rows of shop windows at the bottom, a big billboard on each face).
+    Solar generators (`solarFarm`): rows of panels facing the viewer (`panelRow`), each a
+    rectangle with a silver frame, a grid of blue cells (2 rows, 4 px pitch), diagonal reflections,
+    a dark edge and supports; rows are `ROW_PITCH` (9 px) apart, centered on the footprint and as
+    wide as the footprint diamond allows at their depth.
+    Commercial: teal sign band, lit shop windows (`shopWindows`: 2x3 windows set 3 px apart),
+    rooftop signs (`signBoard`, Small only). Medium and Large have facade billboards (`facadeAds`):
+    fake ads drawn into a pixel image (`billboard` + `drinkAd` red can / `burgerAd` burger, `ad*`
+    colors) and sheared onto the wall by `decal` (image column i on canvas column x0 + i, rows from
+    the wall top), so they follow the 2:1 slope; drink on the left face, burger on the right.
+    Window animation: `createBuildingFrames(id)` paints `LIGHT_FRAMES` (4) lighting frames; frame 0
+    is the base look (`createBuildingSprite`, used by the icons), frames 1+ flip ~12% of the windows
+    (`lit` → `flicker`) and of the shop windows, and switch off ~35% of the commercial sign lights. Buildings that paint no
+    light (solar generators) get a single frame.
+  - `BuildingLayer.ts`: building sprites (zIndex = `depthKey`: twice the x+y of the footprint
+    center, correct for mixed sizes) one shared texture per type and lighting frame;
+    `animateWindows()` gives a new random frame to `animationBatch(n)` random buildings (15% of the
+    animated ones, 1..64), and the 50% "ghost" preview (always frame 0) (tinted red if any tile of the
+    footprint is taken or off the map).
   - `IsoGrid.ts`: depth-sorted (x+y) sprite grid, tile layer + overlay.
   - `Camera.ts`: pan and zoom.
 - `ui/`: DOM UI on top of the canvas. Colors come from the palette as `--ui-*` CSS variables
   set by `theme.ts` (`applyUiColors()`); each module imports its own CSS file (`*.css`).
   - `layout.ts`: `topBar('left'|'right')`, the fixed flex bars at the top; `main.ts` puts the
     HUD elements and the panel buttons in them. `.stat-hud` is the shared status box style.
-  - Top left: `CreditsHud.ts` (credits), `ColonistsHud.ts` (colonists count, a button:
-    red border when overcrowded, click → toast with the housing state).
+  - Top left: `CreditsHud.ts` (credits).
+  - Bottom right: `ColonyHud.ts` (`colonyHud.css`), the colony triangle (200 x 400 px, same 2:1
+    hypotenuse as the tile info, `shapes.ts` `isoTriangle`): colonists, power consumption,
+    "⚠ Jobs below 60%" line; outline red on an alarm, yellow on a warning. Only the triangle takes
+    clicks (clip-path limits hit testing); a click (or Enter/Space) opens `StatusPanel.ts`,
+    full-screen colony status with Housing / Power / Jobs sections, OK / WARNING / ALARM and the
+    reason. Both take a `ColonyStatus` (`colonyStatus.ts`) built in `main.ts`.
   - Top right, in order: `TimeControls.ts` (date + speed selector ❚❚ ▶ ▶▶ ▶▶▶),
     `HelpPanel.ts` button, `SavePanel.ts` button, `BuildPanel.ts` button.
   - `HelpPanel.ts`: "Help" button + panel showing `docs/game-rules.md`, imported with `?raw`
     and rendered with `marked` (styles in `help.css`). `Toast.ts`: transient messages, top center.
+  - `TileInfo.ts`: triangular panel in the bottom-left corner (260 x 520 px: the hypotenuse is a
+    2:1 pixel line like the tile edges, via `clip-path` from `shapes.ts`; outline via `drop-shadow` filters,
+    `tileInfo.css`), replacing the old coordinates line: icon on top, then name + figures (`buildingFacts`) of the building on the hovered tile, or the tile's
+    own regolith variant (`regolithCanvas`, `regolithVariant` in IsoGrid) when free. Updated by
+    `main.ts` on pointer move, after building and after loading.
+  - `icons.ts`: `pixelIcon` (crop + integer scale, optional halving for big sprites) and
+    `cropToContent`, shared by the Build panel and the tile info.
   - `GameOver.ts`: full-screen game over message above everything; click (or Enter/Space/Esc)
     calls `onRestart`.
   - `SavePanel.ts`: "Save / Load" button + panel: download the save as JSON,
     load it from a file (errors shown in the panel).
-  - Panels (Build, Save / Load, Help) are mutually exclusive: `main.ts` keeps them in `panels`.
+  - Panels (Build, Save / Load, Help, Status) are mutually exclusive: `main.ts` keeps them in `panels`.
   - `BuildPanel.ts`: "Build" button + building catalog panel (Esc closes it).
-    Cards show the cost and a "Houses N" badge inside the icon frame; `setCredits` dims
-    the ones the player can't afford.
+    One section per category. Cards show the cost and badges inside the icon frame: main figure
+    ("Houses N", "+N kW", "Jobs N") and power use ("−N kW"); `setCredits` dims the ones the player
+    can't afford.
     Icons: sprite cropped to its content, scaled by the largest integer factor that fits
-    a square frame of `ICON_BOX` px, identical for every building. `ICON_FILL` lets a building
-    use only part of the frame (Small Residential: half per axis).
+    a square frame of `ICON_BOX` (160) px, identical for every building. `ICON_FILL` (by size) lets a
+    building use only part of the frame (small buildings: half per axis).
 - `main.ts`: app bootstrap; wires grid, camera, HUD and placement mode
-  (pick in the panel → preview under the cursor → click to build; Esc or right-click cancels).
+  (pick in the panel → preview centered on the cursor (`footprintOrigin` of the fractional
+  pointer tile) → click to build; Esc or right-click cancels).
   A click only counts if the pointer moved less than 4 px (`camera.wasDrag`), so panning never builds.
   Placing checks `wallet.canAfford(cost)` first: if credits are short, an error toast is shown,
   nothing is built and placement mode ends. Loading a game replaces `map` (rebuilding the
   ground grid if the size differs), the building sprites and the credits. One panel open at a time.
   The ticker runs `clock.update(dt)` and calls `sim.advanceDay()` for every whole day,
-  then refreshes date and colonists; taxes show a toast. When `sim.gameOver` becomes true the
-  simulation stops, placement and panels close and the game over message appears; dismissing
+  then refreshes date and colonists; taxes show a toast. Every second of real time, while time runs
+  (not paused, no game over), it calls `buildingLayer.animateWindows()`. When `sim.gameOver` becomes true the
+  simulation stops, placement and panels close and the game over message for `sim.gameOverReason`
+  (Overpopulation / Unemployment) appears; dismissing
   it starts `newGame()` (`startGame(state, message)` is shared with loading).
   Exposes `window.moonbase` for debugging from the console.
 
@@ -130,7 +184,9 @@ arborist bug (`reading 'edgesOut'`); `npx npm@11 install` works. `npm ci` with n
   future any other object) must leave a small margin from its tile/footprint edges,
   so neighbouring assets always show some ground between them. Buildings use an
   inset footprint diamond (`Block.by`/`fh` in `buildingSprites.ts`: at least 2 px vertical /
-  4 px horizontal from the tile edges).
+  4 px horizontal from the tile edges). The space between the building and the edges is
+  covered by the dark foundation pad (`pad*` colors), itself inset 1 px so adjacent pads
+  show a thin line of regolith.
 - **Consistent scale between assets:** all buildings share the same proportions:
   windows `WIN_W` x `WIN_H` (2x3 px), storeys `FLOOR_H` (6 px) in `buildingSprites.ts`.
   Size differences come from more storeys/wider blocks, never from bigger or smaller details.

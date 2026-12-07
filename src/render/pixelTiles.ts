@@ -51,9 +51,17 @@ function rng(seed: number) {
  * lines are never doubled.
  */
 function regolithTile(variant: number): Texture {
+  return Texture.from(regolithCanvas(variant));
+}
+
+/** Number of regolith tile variants (different speckles; colors cycle through the palette). */
+export const REGOLITH_VARIANTS = 6;
+
+/** Canvas of regolith tile `variant` (also used as the icon of an empty tile). */
+export function regolithCanvas(variant: number): HTMLCanvasElement {
   const rand = rng(1000 + variant);
   const fill = PALETTE.regolith[variant % PALETTE.regolith.length];
-  const canvas = makeCanvas((ctx) => {
+  return makeCanvas((ctx) => {
     for (let y = 0; y < TILE_H; y++) {
       const [l, r] = rowSpan(y);
       for (let x = l; x <= r; x++) {
@@ -72,7 +80,6 @@ function regolithTile(variant: number): Texture {
       }
     }
   });
-  return Texture.from(canvas);
 }
 
 /** Full diamond outline, used to highlight the tile under the cursor. */
@@ -122,7 +129,7 @@ export interface TileTextures {
 
 export function createTileTextures(): TileTextures {
   return {
-    regolith: [0, 1, 2, 3, 4, 5].map(regolithTile),
+    regolith: Array.from({ length: REGOLITH_VARIANTS }, (_, i) => regolithTile(i)),
     highlight: outlineTile(PALETTE.highlight),
     edgeSE: edgeTile('se', PALETTE.mapEdge),
     edgeSW: edgeTile('sw', PALETTE.mapEdge),

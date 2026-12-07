@@ -1,0 +1,34 @@
+/* Colony triangle, bottom-right corner. Text is right-aligned against the right
+   edge: at height y the triangle is 2y px wide, so longer lines sit lower. The
+   outline follows the clipped shape (drop-shadow filters) and changes color with
+   the colony state. */
+#colony-hud {
+  --outline: var(--ui-border-light);
+  position: fixed; right: 0; bottom: 0; z-index: 5;
+  cursor: pointer; user-select: none; outline: none;
+  /* Only the triangle itself takes clicks (see .colony-hud-body). */
+  pointer-events: none;
+  filter:
+    drop-shadow(-2px 0 0 var(--outline))
+    drop-shadow(0 -2px 0 var(--outline))
+    drop-shadow(-3px -3px 0 var(--ui-border));
+}
+#colony-hud:hover, #colony-hud:focus-visible, #colony-hud[aria-expanded="true"] { --outline: var(--ui-accent); }
+#colony-hud.warning { --outline: var(--ui-credits); }
+#colony-hud.alarm { --outline: var(--ui-error); }
+
+.colony-hud-body {
+  position: relative; width: 100%; height: 100%;
+  pointer-events: auto;
+  background: var(--ui-bg-alpha); color: var(--ui-text);
+  font: bold 13px/1 ui-monospace, Menlo, monospace; letter-spacing: 1px;
+  text-align: right;
+}
+.colony-hud-body > div { position: absolute; right: 14px; white-space: nowrap; }
+.colony-colonists { top: 100px; }
+.colony-power { top: 128px; }
+.colony-jobs { top: 154px; color: var(--ui-credits); }
+.colony-jobs[hidden] { display: none; }
+.colony-hint { bottom: 8px; font-weight: normal; font-size: 11px; letter-spacing: 0; opacity: 0.6; }
+.colony-value { color: var(--ui-accent); }
+.colony-value.bad { color: var(--ui-error); }

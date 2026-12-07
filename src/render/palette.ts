@@ -8,6 +8,11 @@ export const PALETTE = {
   mapEdge: '#3d404b',
   highlight: '#7fe3ff',
 
+  // Worked ground under every building (foundation pad)
+  pad: '#4d505c',
+  padEdge: '#3a3d48',
+  padSpeck: '#585b67',
+
   // Building hulls (shared)
   hullTop: '#d9dce6',
   hullLeft: '#b4b8c6',
@@ -26,6 +31,35 @@ export const PALETTE = {
   towerRight: '#3e4e6d',
   towerOutline: '#1f2638',
   towerFrame: '#7d8fb0',
+
+  // Solar generators
+  solarCell: '#22397a',
+  solarCellLight: '#4a6cc4',
+  solarFrame: '#c8cbe0',
+  solarGlint: '#a9c4ff',
+  solarEdge: '#1d2547',
+
+  // Commercial units
+  commerceSign: '#3fd0b4',
+  commerceSignDark: '#1f8574',
+  shopGlass: '#a6ecff',
+  // Facade billboards (fake ads: a soft drink and a burger)
+  adBack: '#fff3d6',
+  adInk: '#2b2d3a',
+  adRed: '#e23b3b',
+  adRedDark: '#9e2230',
+  adRedLight: '#ff7b6e',
+  adWhite: '#ffffff',
+  adSilver: '#c9cfdb',
+  adSilverDark: '#8a91a3',
+  adBun: '#e0973f',
+  adBunLight: '#f6c27a',
+  adBunDark: '#b0682a',
+  adSeed: '#fff1c9',
+  adLettuce: '#58c24e',
+  adLettuceDark: '#2f8a3a',
+  adCheese: '#ffcf3a',
+  adPatty: '#6b3a22',
   ghostInvalid: '#ff6060', // placement preview tint on a tile that can't be built on
 
   // UI (applied as CSS variables)

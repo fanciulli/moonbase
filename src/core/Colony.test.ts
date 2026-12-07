@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   DAILY_BIRTH_PROBABILITY,
   dailyBirths,
+  isJobShortage,
+  isMassUnemployment,
+  jobsPercent,
   isOvercrowded,
   isOverpopulated,
+  isPowerShortage,
+  overpopulationThreshold,
   monthlyTax,
   sampleBinomial,
   type Rng,
@@ -43,6 +48,46 @@ describe('overcrowding', () => {
     expect(isOverpopulated(26, 20)).toBe(true);
     expect(isOverpopulated(1, 0)).toBe(true);
     expect(isOverpopulated(0, 0)).toBe(false);
+  });
+});
+
+describe('overpopulationThreshold', () => {
+  it('is the first number of colonists that ends the game', () => {
+    for (const capacity of [0, 1, 7, 20, 100, 120, 1120]) {
+      const t = overpopulationThreshold(capacity);
+      expect(isOverpopulated(t, capacity)).toBe(true);
+      expect(isOverpopulated(t - 1, capacity)).toBe(false);
+    }
+    expect(overpopulationThreshold(100)).toBe(130);
+  });
+});
+
+describe('power and jobs', () => {
+  it('is a power shortage when consumption exceeds generation', () => {
+    expect(isPowerShortage(100, 100)).toBe(false);
+    expect(isPowerShortage(101, 100)).toBe(true);
+    expect(isPowerShortage(0, 0)).toBe(false);
+  });
+
+  it('warns when jobs are fewer than 60% of the colonists', () => {
+    expect(isJobShortage(60, 100)).toBe(false);
+    expect(isJobShortage(59, 100)).toBe(true);
+    expect(isJobShortage(12, 21)).toBe(true); // 57%
+    expect(isJobShortage(0, 0)).toBe(false);
+  });
+
+  it('is game over when jobs are fewer than half of the colonists', () => {
+    expect(isMassUnemployment(50, 100)).toBe(false);
+    expect(isMassUnemployment(49, 100)).toBe(true);
+    expect(isMassUnemployment(10, 21)).toBe(true);
+    expect(isMassUnemployment(0, 0)).toBe(false);
+    expect(isMassUnemployment(0, 1)).toBe(true);
+  });
+
+  it('computes the jobs percentage, rounded down', () => {
+    expect(jobsPercent(100, 104)).toBe(96);
+    expect(jobsPercent(100, 200)).toBe(50);
+    expect(jobsPercent(5, 0)).toBe(100);
   });
 });
 

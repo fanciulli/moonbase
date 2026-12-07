@@ -15,7 +15,7 @@ Isometric management game / city builder: build a self-sufficient lunar base.
 - **Colonists:** needs (air, food, space, morale), job roles, growth.
   Implemented so far: 100 colonists at start, housing capacity (Small 20, Medium 100,
   Large 1000), 1% monthly growth per colonist (drawn daily), not limited by housing.
-  Overcrowding (more colonists than places) is signalled on the Colonists button;
+  Overcrowding (more colonists than places) is signalled on the colony triangle (bottom right);
   at 30% over the places the game is lost (overpopulation) and a new game starts.
 - **Time (implemented):** the game starts on 1 January 2050; game calendar of 12 months
   of 30 days. A day lasts 5 s (normal), 2.5 s (fast) or 1 s (max); the game can be paused.

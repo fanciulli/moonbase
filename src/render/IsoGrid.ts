@@ -1,12 +1,17 @@
 import { Container, Sprite } from 'pixi.js';
 import { HALF_W, tileToWorld } from '../core/iso';
-import type { TileTextures } from './pixelTiles';
+import { REGOLITH_VARIANTS, type TileTextures } from './pixelTiles';
 
 /** Deterministic integer hash used to pick a tile's regolith variant. */
 function tileHash(x: number, y: number): number {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return (h ^ (h >>> 16)) >>> 0;
+}
+
+/** Regolith variant drawn on tile (x, y): the same everywhere it is shown. */
+export function regolithVariant(x: number, y: number): number {
+  return tileHash(x, y) % REGOLITH_VARIANTS;
 }
 
 /**
@@ -30,8 +35,7 @@ export class IsoGrid extends Container {
       for (let x = 0; x < mapWidth; x++) {
         const y = d - x;
         if (y < 0 || y >= mapHeight) continue;
-        const variants = textures.regolith;
-        const tile = new Sprite(variants[tileHash(x, y) % variants.length]);
+        const tile = new Sprite(textures.regolith[regolithVariant(x, y)]);
         const p = tileToWorld(x, y);
         tile.position.set(p.x - HALF_W, p.y);
         this.tilesLayer.addChild(tile);

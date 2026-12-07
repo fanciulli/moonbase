@@ -32,6 +32,36 @@ export function isOvercrowded(colonists: number, capacity: number): boolean {
   return colonists > capacity;
 }
 
+/** The buildings use more power than the generators produce. */
+export function isPowerShortage(consumption: number, generation: number): boolean {
+  return consumption > generation;
+}
+
+/** Game over: jobs for fewer than this percentage of the colonists (mass unemployment). */
+export const MIN_JOBS_PERCENT = 50;
+/** Warning: jobs for fewer than this percentage of the colonists, before the game over. */
+export const JOBS_WARNING_PERCENT = 60;
+
+/** Jobs as a whole percentage of the colonists, rounded down (100 with no colonists). */
+export function jobsPercent(jobs: number, colonists: number): number {
+  return colonists > 0 ? Math.floor((jobs * 100) / colonists) : 100;
+}
+
+/** Warning: jobs for fewer than 60% of the colonists. */
+export function isJobShortage(jobs: number, colonists: number): boolean {
+  return jobs * 100 < colonists * JOBS_WARNING_PERCENT;
+}
+
+/** Game over: jobs for fewer than half of the colonists. */
+export function isMassUnemployment(jobs: number, colonists: number): boolean {
+  return jobs * 100 < colonists * MIN_JOBS_PERCENT;
+}
+
+/** Smallest number of colonists that ends the game with `capacity` places. */
+export function overpopulationThreshold(capacity: number): number {
+  return Math.max(capacity + 1, Math.ceil((capacity * (100 + OVERCROWDING_LIMIT_PERCENT)) / 100));
+}
+
 /** Overcrowding has reached the limit: the game is over. */
 export function isOverpopulated(colonists: number, capacity: number): boolean {
   return (

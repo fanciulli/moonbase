@@ -4,10 +4,11 @@ import type { GameState } from './saveGame';
 import { parseSave, saveFileName, saveToJson, serializeGame, SAVE_FORMAT, SAVE_VERSION } from './saveGame';
 
 function sampleMap(): GameMap {
-  const map = new GameMap(4, 3);
-  map.place('small-residential', 0, 0);
-  map.place('large-residential', 3, 2);
-  map.place('medium-residential', 1, 2);
+  const map = new GameMap(8, 10);
+  map.place('small-residential', 0, 0); // 1x1
+  map.place('large-residential', 4, 2); // 4x4: x 4..7, y 2..5
+  map.place('medium-residential', 1, 2); // 2x2: x 1..2, y 2..3
+  map.place('large-commercial', 0, 6); // 4x4: x 0..3, y 6..9; 1000 jobs
   return map;
 }
 
@@ -33,14 +34,15 @@ describe('serializeGame', () => {
     expect(data.credits).toBe(250);
     expect(data.date).toEqual({ year: 2051, month: 2, day: 2 });
     expect(data.colonists).toBe(300);
-    expect(data.map.width).toBe(4);
-    expect(data.map.height).toBe(3);
-    expect(data.map.terrain).toHaveLength(12);
+    expect(data.map.width).toBe(8);
+    expect(data.map.height).toBe(10);
+    expect(data.map.terrain).toHaveLength(80);
     expect(data.map.terrain.every((t) => t === 'regolith')).toBe(true);
     expect(data.map.buildings).toEqual([
       { type: 'small-residential', x: 0, y: 0 },
-      { type: 'large-residential', x: 3, y: 2 },
+      { type: 'large-residential', x: 4, y: 2 },
       { type: 'medium-residential', x: 1, y: 2 },
+      { type: 'large-commercial', x: 0, y: 6 },
     ]);
   });
 });
@@ -52,12 +54,13 @@ describe('parseSave', () => {
     expect(credits).toBe(250);
     expect(day).toBe(DAY);
     expect(colonists).toBe(300);
-    expect(map.width).toBe(4);
-    expect(map.height).toBe(3);
+    expect(map.width).toBe(8);
+    expect(map.height).toBe(10);
     expect(map.buildings.map(({ type, x, y }) => ({ type, x, y }))).toEqual(
       original.buildings.map(({ type, x, y }) => ({ type, x, y })),
     );
-    expect(map.tileAt(3, 2)!.building?.type).toBe('large-residential');
+    expect(map.tileAt(7, 5)!.building?.type).toBe('large-residential'); // far corner of the 4x4
+    expect(map.tileAt(2, 3)!.building?.type).toBe('medium-residential'); // far corner of the 2x2
     expect(map.tileAt(1, 1)!.building).toBeNull();
     expect(map.housingCapacity).toBe(20 + 1000 + 100); // rebuilt from the building types
   });
@@ -102,7 +105,10 @@ describe('parseSave', () => {
     delete v1.date;
     delete v1.colonists;
     expect(parseSave(JSON.stringify(v1))).toMatchObject({ credits: 250, day: 0, colonists: 100 });
-    v1.map.buildings = [{ type: 'small-residential', x: 0, y: 0 }];
+    v1.map.buildings = [
+      { type: 'small-residential', x: 0, y: 0 },
+      { type: 'small-commercial', x: 1, y: 0 },
+    ];
     expect(parseSave(JSON.stringify(v1)).colonists).toBe(20);
   });
 
@@ -119,6 +125,14 @@ describe('parseSave', () => {
     reject((s) => (s.colonists = 1456), /past the overcrowding limit/); // 130% of 1120
   });
 
+  it('rejects a save already lost to unemployment', () => {
+    reject((s) => (s.map.buildings = s.map.buildings.slice(0, 3)), /below the employment limit/); // no jobs
+    const s = validSave();
+    s.colonists = 1000;
+    s.map.buildings[3] = { type: 'medium-commercial', x: 0, y: 6 }; // 100 jobs for 1000 colonists
+    expect(() => parseSave(JSON.stringify(s))).toThrow(/below the employment limit/);
+  });
+
   it('loads an overcrowded colony below the limit', () => {
     const s = validSave();
     s.colonists = 1455;
@@ -131,10 +145,14 @@ describe('parseSave', () => {
 
   it('rejects overlapping buildings', () => {
     reject((s) => s.map.buildings.push({ type: 'small-residential', x: 0, y: 0 }), /overlaps/);
+    // On a tile covered by the 4x4 building, away from its origin.
+    reject((s) => s.map.buildings.push({ type: 'small-residential', x: 6, y: 4 }), /overlaps/);
   });
 
   it('rejects buildings outside the map', () => {
-    reject((s) => (s.map.buildings[0].x = 4), /outside the map/);
+    reject((s) => (s.map.buildings[0].x = 8), /outside the map/);
+    // The origin is inside, but the 2x2 footprint is not.
+    reject((s) => (s.map.buildings[2] = { type: 'medium-residential', x: 0, y: 5 }), /outside the map/);
   });
 
   it('rejects non-integer building coordinates', () => {
@@ -150,7 +168,7 @@ describe('parseSave', () => {
   });
 
   it('rejects a terrain length mismatch', () => {
-    reject((s) => s.map.terrain.pop(), /terrain must list exactly 12 tiles/);
+    reject((s) => s.map.terrain.pop(), /terrain must list exactly 80 tiles/);
   });
 
   it('rejects an unknown terrain', () => {

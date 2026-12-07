@@ -1,6 +1,6 @@
 import { BUILDINGS, type BuildingId } from './buildings';
 import { dateFromDays, daysFromDate, type GameDate } from './calendar';
-import { isOverpopulated, STARTING_COLONISTS } from './Colony';
+import { isMassUnemployment, isOverpopulated, STARTING_COLONISTS } from './Colony';
 import { GameMap, type Terrain } from './GameMap';
 
 /** Save game (de)serialization. Pure logic: no PixiJS, no DOM. */
@@ -146,27 +146,36 @@ export function parseSave(json: string): GameState {
     }
   });
 
+  let day = 0;
+  let colonists: number;
   if (version === 1) {
-    return { map, credits, day: 0, colonists: Math.min(STARTING_COLONISTS, map.housingCapacity) };
+    colonists = Math.min(STARTING_COLONISTS, map.housingCapacity);
+  } else {
+    const date = data.date;
+    try {
+      if (!isObject(date)) throw new Error();
+      day = daysFromDate(date as unknown as GameDate);
+    } catch {
+      throw new Error('Invalid save file: date must be a valid game date (day 1-30, month 1-12, year 2050 or later).');
+    }
+    const c = data.colonists;
+    if (typeof c !== 'number' || !Number.isInteger(c) || c < 0) {
+      throw new Error('Invalid save file: colonists must be a non-negative integer.');
+    }
+    colonists = c;
   }
 
-  const date = data.date;
-  let day: number;
-  try {
-    if (!isObject(date)) throw new Error();
-    day = daysFromDate(date as unknown as GameDate);
-  } catch {
-    throw new Error('Invalid save file: date must be a valid game date (day 1-30, month 1-12, year 2050 or later).');
-  }
-
-  const colonists = data.colonists;
-  if (typeof colonists !== 'number' || !Number.isInteger(colonists) || colonists < 0) {
-    throw new Error('Invalid save file: colonists must be a non-negative integer.');
-  }
+  // A save that is already lost would end the game as soon as it is loaded.
   const capacity = map.housingCapacity; // summed by GameMap.place while rebuilding the map
   if (isOverpopulated(colonists, capacity)) {
     throw new Error(
       `Invalid save file: ${colonists} colonists for ${capacity} places is past the overcrowding limit (game over).`,
+    );
+  }
+  const jobs = map.totals.jobs;
+  if (isMassUnemployment(jobs, colonists)) {
+    throw new Error(
+      `Invalid save file: ${colonists} colonists for ${jobs} jobs is below the employment limit (game over).`,
     );
   }
 

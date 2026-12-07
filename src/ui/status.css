@@ -1,0 +1,40 @@
+/* Colony status panel: full screen like the other panels, pixel style. */
+#status-panel {
+  position: fixed; top: 60px; right: 12px; bottom: 12px; left: 12px; z-index: 10;
+  background: var(--ui-bg-alpha);
+  border: 2px solid var(--ui-border-light);
+  box-shadow: 4px 4px 0 var(--ui-border);
+  padding: 24px 32px; overflow: auto; color: var(--ui-text);
+  font: 13px/1.6 ui-monospace, Menlo, monospace;
+}
+#status-panel[hidden] { display: none; }
+.status-content { max-width: 760px; margin: 0 auto; }
+.status-content h1 { margin: 0 0 12px; font-size: 22px; letter-spacing: 2px; color: var(--ui-accent); }
+.status-summary { margin: 0 0 20px; font-weight: bold; letter-spacing: 1px; }
+.status-summary.alarm { color: var(--ui-error); }
+.status-summary.warning { color: var(--ui-credits); }
+.status-summary.ok { color: var(--ui-accent); }
+
+.status-section {
+  margin: 0 0 16px; padding: 12px 16px;
+  background: var(--ui-card); border: 2px solid var(--ui-border);
+}
+.status-section.alarm { border-color: var(--ui-error); }
+.status-section.warning { border-color: var(--ui-credits); }
+.status-section h2 {
+  display: flex; align-items: center; gap: 12px;
+  margin: 0 0 8px; font-size: 16px; letter-spacing: 1px;
+}
+.status-badge {
+  font-size: 11px; padding: 2px 6px; letter-spacing: 1px;
+  color: var(--ui-bg); background: var(--ui-accent);
+}
+.status-section.alarm .status-badge { background: var(--ui-error); }
+.status-section.warning .status-badge { background: var(--ui-credits); }
+.status-section dl { display: grid; grid-template-columns: max-content auto; gap: 2px 16px; margin: 0 0 8px; }
+.status-section dt { opacity: 0.8; }
+.status-section dd { margin: 0; font-weight: bold; }
+.status-message { margin: 0; }
+.status-section.alarm .status-message { color: var(--ui-error); }
+.status-section.warning .status-message { color: var(--ui-credits); }
+.status-hint { margin-top: 20px; opacity: 0.7; }
