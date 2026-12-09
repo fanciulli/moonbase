@@ -1,5 +1,6 @@
 import { BUILDINGS, CATEGORIES, type BuildingId, type BuildingSize, type BuildingType } from '../core/buildings';
 import { createBuildingSprite } from '../render/buildingSprites';
+import { createBulldozerSprite } from '../render/toolSprites';
 import { formatCredits } from './CreditsHud';
 import { formatNumber, formatPower } from './format';
 import { pixelIcon } from './icons';
@@ -32,6 +33,8 @@ export class BuildPanel {
   readonly panel: HTMLDivElement;
   /** Called when a building is chosen, with the pointer position (client coordinates). */
   onSelect?: (id: BuildingId, pointer: { x: number; y: number }) => void;
+  /** Called when the Demolish tool is chosen, with the pointer position (client coordinates). */
+  onDemolish?: (pointer: { x: number; y: number }) => void;
   private readonly cards: { card: HTMLButtonElement; cost: number }[] = [];
 
   constructor(root: HTMLElement = document.body) {
@@ -64,6 +67,8 @@ export class BuildPanel {
       section.append(heading, grid);
       this.panel.appendChild(section);
     }
+
+    this.panel.appendChild(this.toolsSection());
 
     root.append(this.panel, this.button);
 
@@ -103,6 +108,43 @@ export class BuildPanel {
     }
   }
 
+  /** Tools section, after the buildings: the Demolish tool (lunar bulldozer). */
+  private toolsSection(): HTMLElement {
+    const section = document.createElement('section');
+    section.className = 'build-section';
+    const heading = document.createElement('h2');
+    heading.className = 'build-section-title';
+    heading.textContent = 'Tools';
+    const grid = document.createElement('div');
+    grid.className = 'build-grid';
+
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'build-card';
+    card.dataset.tool = 'demolish';
+    card.title = 'Demolish a building: click any of its tiles';
+    const frame = document.createElement('div');
+    frame.className = 'build-icon-frame';
+    frame.style.width = frame.style.height = `${ICON_BOX}px`;
+    // Same share of the frame as a small building: the bulldozer is one tile too.
+    frame.append(pixelIcon(createBulldozerSprite().canvas, ICON_BOX * ICON_FILL.small, 'build-icon'));
+    const label = document.createElement('span');
+    label.className = 'build-label';
+    label.textContent = 'Demolish';
+    const price = document.createElement('span');
+    price.className = 'build-cost';
+    price.textContent = 'Free';
+    card.append(frame, label, price);
+    card.addEventListener('click', (e) => {
+      this.close();
+      this.onDemolish?.({ x: e.clientX, y: e.clientY });
+    });
+
+    grid.appendChild(card);
+    section.append(heading, grid);
+    return section;
+  }
+
   private card(type: BuildingType): HTMLButtonElement {
     const { id, name, cost, size } = type;
     const card = document.createElement('button');
@@ -122,14 +164,6 @@ export class BuildPanel {
     badge.textContent = figure.text;
     badge.title = figure.title;
     frame.append(canvas, badge);
-    if (type.powerConsumption) {
-      // Power used, as a second badge.
-      const use = document.createElement('span');
-      use.className = 'build-power-use';
-      use.textContent = `−${formatPower(type.powerConsumption)}`;
-      use.title = `Uses ${formatPower(type.powerConsumption)}`;
-      frame.append(use);
-    }
 
     const label = document.createElement('span');
     label.className = 'build-label';
@@ -139,7 +173,15 @@ export class BuildPanel {
     price.className = 'build-cost';
     price.textContent = `${formatCredits(cost)} credits`;
 
-    card.append(frame, label, price);
+    card.append(frame, label);
+    if (type.powerConsumption) {
+      // Power used: under the name, above the cost (not over the icon, where it hid the main figure).
+      const use = document.createElement('span');
+      use.className = 'build-power-use';
+      use.textContent = `Uses ${formatPower(type.powerConsumption)}`;
+      card.append(use);
+    }
+    card.append(price);
     this.cards.push({ card, cost });
     card.addEventListener('click', (e) => {
       this.close();

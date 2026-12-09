@@ -29,6 +29,8 @@
 .colony-power { top: 128px; }
 .colony-jobs { top: 154px; color: var(--ui-credits); }
 .colony-jobs[hidden] { display: none; }
+.colony-damage { top: 74px; color: var(--ui-error); }
+.colony-damage[hidden] { display: none; }
 .colony-hint { bottom: 8px; font-weight: normal; font-size: 11px; letter-spacing: 0; opacity: 0.6; }
 .colony-value { color: var(--ui-accent); }
 .colony-value.bad { color: var(--ui-error); }

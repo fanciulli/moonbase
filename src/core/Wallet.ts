@@ -1,6 +1,6 @@
 /** Player's money. Pure logic: no PixiJS, no DOM. */
 
-export const STARTING_CREDITS = 1000;
+export const STARTING_CREDITS = 5000;
 
 export class Wallet {
   private value: number;

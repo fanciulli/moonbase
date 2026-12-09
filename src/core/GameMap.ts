@@ -2,7 +2,15 @@ import { BUILDINGS, type BuildingId, type BuildingType } from './buildings';
 
 /** Pure logic: map state, no PixiJS, no DOM. */
 
-export type Terrain = 'regolith';
+/** Ground of a tile: plain regolith, or regolith hit by a meteorite (a crater, still buildable). */
+export type Terrain = 'regolith' | 'crater';
+
+/**
+ * State of a building: working, damaged (by a long power cut: it explodes if not
+ * repaired in time) or destroyed (ruins: no housing, jobs or power, but the tiles
+ * stay taken until the ruins are demolished).
+ */
+export type BuildingCondition = 'ok' | 'damaged' | 'destroyed';
 
 /** Building placed on the map. (x, y) is the origin tile (minimum x and y of the footprint). */
 export interface PlacedBuilding {
@@ -10,6 +18,9 @@ export interface PlacedBuilding {
   type: BuildingId;
   x: number;
   y: number;
+  condition: BuildingCondition;
+  /** Day the building was damaged (while `condition` is 'damaged'), null otherwise. */
+  damagedOn: number | null;
 }
 
 /** What sits on a map tile. */
@@ -22,6 +33,19 @@ export interface Tile {
 /** Figures summed over all the buildings of a map. */
 export type MapTotals = Pick<BuildingType, 'housing' | 'powerGeneration' | 'powerConsumption' | 'jobs'>;
 const TOTAL_KEYS: readonly (keyof MapTotals)[] = ['housing', 'powerGeneration', 'powerConsumption', 'jobs'];
+
+/**
+ * What a building adds to the map totals in each condition: everything when
+ * working; only power (used, or produced) when damaged, since nobody can live or
+ * work in it; nothing as ruins.
+ */
+export function countedFigures(type: BuildingType, condition: BuildingCondition): MapTotals {
+  if (condition === 'destroyed') return { housing: 0, powerGeneration: 0, powerConsumption: 0, jobs: 0 };
+  const { housing, powerGeneration, powerConsumption, jobs } = type;
+  return condition === 'damaged'
+    ? { housing: 0, powerGeneration, powerConsumption, jobs: 0 }
+    : { housing, powerGeneration, powerConsumption, jobs };
+}
 
 export function buildingType(id: BuildingId): BuildingType {
   const t = BUILDINGS.find((b) => b.id === id);
@@ -55,17 +79,22 @@ export class GameMap {
   private readonly tiles: Tile[];
   private readonly placed: PlacedBuilding[] = [];
   private nextId = 1;
-  /** Running totals of the buildings' figures, kept up to date by `place`. */
+  /** Running totals of the buildings' figures by condition (`countedFigures`), kept up to date on every change. */
   private readonly sums: MapTotals = { housing: 0, powerGeneration: 0, powerConsumption: 0, jobs: 0 };
 
   constructor(
     readonly width: number,
     readonly height: number,
   ) {
-    this.tiles = Array.from({ length: width * height }, () => ({
-      terrain: 'regolith' as const,
+    this.tiles = Array.from({ length: width * height }, (): Tile => ({
+      terrain: 'regolith',
       building: null,
     }));
+  }
+
+  /** Changes the ground of tile (x, y) (e.g. a meteorite crater). Ignored off the map. */
+  setTerrain(x: number, y: number, terrain: Terrain) {
+    if (this.isInside(x, y)) this.tiles[y * this.width + x].terrain = terrain;
   }
 
   isInside(x: number, y: number): boolean {
@@ -83,8 +112,9 @@ export class GameMap {
 
   /**
    * Totals of all buildings: housing places, power produced and used (kW), jobs.
-   * O(1): running totals updated by `place`, which is the only way buildings are
-   * added (in game, in a new game and when a save is loaded).
+   * O(1): running totals updated by `place`, `remove`, `damage`, `repair` and
+   * `destroy`, the only ways buildings are added (in game, in a new game and when a
+   * save is loaded), demolished or change condition (see `countedFigures`).
    */
   get totals(): Readonly<MapTotals> {
     return this.sums;
@@ -110,7 +140,7 @@ export class GameMap {
   /** Places the building and updates the occupied tiles. Returns null if not possible. */
   place(type: BuildingId, x: number, y: number): PlacedBuilding | null {
     if (!this.canPlace(type, x, y)) return null;
-    const b: PlacedBuilding = { id: this.nextId++, type, x, y };
+    const b: PlacedBuilding = { id: this.nextId++, type, x, y, condition: 'ok', damagedOn: null };
     const { w, h } = buildingType(type).footprint;
     for (let dy = 0; dy < h; dy++) {
       for (let dx = 0; dx < w; dx++) {
@@ -119,7 +149,68 @@ export class GameMap {
     }
     this.placed.push(b);
     const t = buildingType(type);
-    for (const k of TOTAL_KEYS) this.sums[k] += t[k];
+    this.count(t, 'ok', 1);
     return b;
+  }
+
+  /**
+   * Demolishes the building on tile (x, y), whatever tile of its footprint it is:
+   * every tile of the footprint becomes free regolith again and the totals drop
+   * by the building's figures. Returns the removed building, or null if the tile
+   * is free or off the map.
+   */
+  remove(x: number, y: number): PlacedBuilding | null {
+    const b = this.tileAt(x, y)?.building;
+    if (!b) return null;
+    const t = buildingType(b.type);
+    const { w, h } = t.footprint;
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const tile = this.tiles[(b.y + dy) * this.width + (b.x + dx)];
+        tile.building = null; // the ground (regolith or crater) shows again
+      }
+    }
+    this.placed.splice(this.placed.indexOf(b), 1);
+    this.count(t, b.condition, -1);
+    return b;
+  }
+
+  /**
+   * Marks a working building as damaged on day `day`: its housing places and
+   * jobs no longer count; it still counts for power.
+   */
+  damage(b: PlacedBuilding, day: number) {
+    if (b.condition !== 'ok') return;
+    this.setCondition(b, 'damaged');
+    b.damagedOn = day;
+  }
+
+  /** A damaged building back to working order: its housing and jobs count again. */
+  repair(b: PlacedBuilding) {
+    if (b.condition !== 'damaged') return;
+    this.setCondition(b, 'ok');
+  }
+
+  /**
+   * The building is destroyed: it becomes ruins that keep its tiles taken, and
+   * its figures (housing, jobs, power) are released from the totals.
+   */
+  destroy(b: PlacedBuilding) {
+    if (b.condition === 'destroyed') return;
+    this.setCondition(b, 'destroyed');
+  }
+
+  private setCondition(b: PlacedBuilding, condition: BuildingCondition) {
+    const t = buildingType(b.type);
+    this.count(t, b.condition, -1);
+    b.condition = condition;
+    b.damagedOn = null;
+    this.count(t, condition, 1);
+  }
+
+  /** Adds (sign 1) or removes (sign -1) what a building in `condition` counts for. */
+  private count(t: BuildingType, condition: BuildingCondition, sign: 1 | -1) {
+    const f = countedFigures(t, condition);
+    for (const k of TOTAL_KEYS) this.sums[k] += sign * f[k];
   }
 }

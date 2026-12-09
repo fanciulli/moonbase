@@ -171,3 +171,72 @@ describe('GameMap.housingCapacity', () => {
     expect(map.housingCapacity).toBe(1000);
   });
 });
+
+describe('GameMap.remove', () => {
+  it('frees every tile of a multi-tile building from any of its tiles', () => {
+    const map = new GameMap(8, 8);
+    const b = map.place('large-residential', 2, 2)!;
+    expect(map.remove(5, 4)).toBe(b);
+    for (let y = 2; y < 6; y++) {
+      for (let x = 2; x < 6; x++) expect(map.tileAt(x, y)).toEqual({ terrain: 'regolith', building: null });
+    }
+    expect(map.buildings).toEqual([]);
+    expect(map.canPlace('large-residential', 2, 2)).toBe(true);
+  });
+
+  it('releases the building figures from the totals', () => {
+    const map = new GameMap(8, 8);
+    map.place('medium-residential', 0, 0);
+    map.place('small-solar', 4, 4);
+    map.remove(1, 1);
+    expect(map.totals).toEqual({ housing: 0, powerGeneration: 20, powerConsumption: 0, jobs: 0 });
+    expect(map.housingCapacity).toBe(0);
+  });
+
+  it('does nothing on a free tile or off the map', () => {
+    const map = new GameMap(4, 4);
+    const b = map.place('small-commercial', 0, 0)!;
+    expect(map.remove(3, 3)).toBeNull();
+    expect(map.remove(-1, 0)).toBeNull();
+    expect(map.buildings).toEqual([b]);
+  });
+});
+
+describe('building conditions in the totals', () => {
+  it('a damaged building counts only for power; repaired, it counts again; ruins count for nothing', () => {
+    const map = new GameMap(8, 8);
+    const home = map.place('medium-residential', 0, 0)!;
+    const shop = map.place('medium-commercial', 4, 0)!;
+    map.damage(home, 5);
+    map.damage(shop, 5);
+    expect(map.totals).toEqual({ housing: 0, powerGeneration: 0, powerConsumption: 200, jobs: 0 });
+    expect(home.damagedOn).toBe(5);
+    map.repair(shop);
+    expect(map.totals).toEqual({ housing: 0, powerGeneration: 0, powerConsumption: 200, jobs: 100 });
+    map.destroy(home);
+    expect(map.totals).toEqual({ housing: 0, powerGeneration: 0, powerConsumption: 100, jobs: 100 });
+    map.remove(0, 0); // ruins: nothing more to release
+    map.remove(4, 0);
+    expect(map.totals).toEqual({ housing: 0, powerGeneration: 0, powerConsumption: 0, jobs: 0 });
+  });
+
+  it('demolishing a damaged building releases only its power', () => {
+    const map = new GameMap(4, 4);
+    const home = map.place('small-residential', 0, 0)!;
+    map.damage(home, 0);
+    map.remove(0, 0);
+    expect(map.totals).toEqual({ housing: 0, powerGeneration: 0, powerConsumption: 0, jobs: 0 });
+  });
+});
+
+describe('terrain', () => {
+  it('a crater stays under a building and shows again when it is demolished', () => {
+    const map = new GameMap(4, 4);
+    map.setTerrain(1, 1, 'crater');
+    expect(map.place('medium-residential', 0, 0)).not.toBeNull(); // craters are buildable
+    map.remove(0, 0);
+    expect(map.tileAt(1, 1)).toEqual({ terrain: 'crater', building: null });
+    expect(map.tileAt(0, 0)?.terrain).toBe('regolith');
+    map.setTerrain(9, 9, 'crater'); // off the map: ignored
+  });
+});

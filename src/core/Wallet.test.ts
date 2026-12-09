@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { STARTING_CREDITS, Wallet } from './Wallet';
 
 describe('Wallet', () => {
-  it('starts with 1000 credits', () => {
-    expect(STARTING_CREDITS).toBe(1000);
-    expect(new Wallet().credits).toBe(1000);
+  it('starts with 5000 credits', () => {
+    expect(STARTING_CREDITS).toBe(5000);
+    expect(new Wallet().credits).toBe(5000);
   });
 
   it('spends credits when they are enough', () => {
@@ -51,7 +51,7 @@ describe('Wallet edge cases', () => {
   });
 
   it('allows several purchases until the money runs out', () => {
-    const w = new Wallet();
+    const w = new Wallet(1000);
     expect(w.spend(500)).toBe(true);
     expect(w.spend(100)).toBe(true);
     expect(w.spend(500)).toBe(false);

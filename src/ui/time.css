@@ -20,12 +20,8 @@
 .speed-button:hover, .speed-button:focus-visible { color: var(--ui-accent); outline: none; }
 .speed-button[aria-checked="true"] { color: var(--ui-bg); background: var(--ui-accent); }
 
-.build-power-use {
-  position: absolute; top: 6px; right: 6px;
-  font: bold 12px/1 ui-monospace, Menlo, monospace; letter-spacing: 1px;
-  color: var(--ui-credits); background: var(--ui-bg);
-  border: 2px solid var(--ui-border); padding: 4px 6px;
-}
+/* Power used: a line of the card, between the name and the cost. */
+.build-power-use { font-size: 12px; letter-spacing: 1px; opacity: 0.85; }
 .build-section + .build-section { margin-top: 24px; }
 .build-section-title {
   margin: 0 0 12px; padding-bottom: 4px; font-size: 15px; letter-spacing: 2px;

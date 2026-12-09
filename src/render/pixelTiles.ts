@@ -82,6 +82,47 @@ export function regolithCanvas(variant: number): HTMLCanvasElement {
   });
 }
 
+/** Number of crater tile variants (different shapes and ejecta). */
+export const CRATER_VARIANTS = 3;
+
+/**
+ * Canvas of crater tile `variant`: regolith hit by a meteorite. A 2:1 bowl in
+ * the middle of the tile, shaded with the light from the left like the
+ * buildings (left inner wall in shadow, right one lit), a raised light rim and
+ * light ejecta sprayed around it. The tile's upper grid edges are kept.
+ */
+export function craterCanvas(variant: number): HTMLCanvasElement {
+  const base = regolithCanvas(variant);
+  const rand = rng(2000 + variant);
+  const ctx = base.getContext('2d')!;
+  const cx = TILE_W / 2 + (variant - 1); // slightly off-center per variant
+  const cy = TILE_H / 2;
+  const rx = 9 + (variant % 2);
+  const ry = rx / 2;
+  for (let y = 0; y < TILE_H; y++) {
+    const [l, r] = rowSpan(y);
+    // Keep the grid lines of the upper edges and a margin from the lower ones.
+    for (let x = l + 2; x <= r - 2; x++) {
+      const dx = (x + 0.5 - cx) / rx;
+      const dy = (y + 0.5 - cy) / ry;
+      const d = Math.hypot(dx, dy) + (rand() - 0.5) * 0.12; // ragged edges
+      let c: string | null = null;
+      if (d < 0.78) {
+        // Bowl: the left inner wall faces away from the light, the right one faces it.
+        const across = dx / 0.78;
+        if (d < 0.3) c = PALETTE.craterFloor;
+        else c = across < -0.15 ? PALETTE.craterShadow : across > 0.2 ? PALETTE.craterLit : PALETTE.craterFloor;
+      } else if (d < 0.98) {
+        c = dx < 0.3 || dy > 0.5 ? PALETTE.craterRim : PALETTE.craterEjecta; // raised rim
+      } else if (d < 1.6 && rand() < 0.55 * (1.6 - d)) {
+        c = rand() < 0.8 ? PALETTE.craterEjecta : PALETTE.regolithDark; // ejecta
+      }
+      if (c) px(ctx, x, y, c);
+    }
+  }
+  return base;
+}
+
 /** Full diamond outline, used to highlight the tile under the cursor. */
 function outlineTile(color: string): Texture {
   const canvas = makeCanvas((ctx) => {
@@ -122,6 +163,7 @@ function edgeTile(side: 'se' | 'sw', color: string): Texture {
 
 export interface TileTextures {
   regolith: Texture[];
+  crater: Texture[];
   highlight: Texture;
   edgeSE: Texture;
   edgeSW: Texture;
@@ -130,6 +172,7 @@ export interface TileTextures {
 export function createTileTextures(): TileTextures {
   return {
     regolith: Array.from({ length: REGOLITH_VARIANTS }, (_, i) => regolithTile(i)),
+    crater: Array.from({ length: CRATER_VARIANTS }, (_, i) => Texture.from(craterCanvas(i))),
     highlight: outlineTile(PALETTE.highlight),
     edgeSE: edgeTile('se', PALETTE.mapEdge),
     edgeSW: edgeTile('sw', PALETTE.mapEdge),

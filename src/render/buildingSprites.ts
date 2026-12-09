@@ -1,6 +1,7 @@
 import { HALF_H, HALF_W, TILE_H, TILE_W } from '../core/iso';
 import type { BuildingId } from '../core/buildings';
 import { PALETTE } from './palette';
+import { blastSite, damageLayer, ruinLayer, seededRandom, seedOf } from './wreckage';
 
 /**
  * Pixel art building sprites, generated procedurally on canvas with the same
@@ -149,6 +150,15 @@ const FLIP_SHARE = 30;
 /** Frame being painted, and whether the sprite has any window that can change. */
 let paintFrame = 0;
 let paintedWindows = false;
+/**
+ * Look being painted: lit (normal, with the lighting frames), unpowered (every
+ * light off, shaded), damaged (unpowered plus cracks, scorch marks and holes) or
+ * destroyed (ruins: a charred stump on a blasted, debris-strewn pad).
+ */
+export type BuildingLook = 'lit' | 'unpowered' | 'damaged' | 'destroyed';
+let paintLook: BuildingLook = 'lit';
+/** Seed of the damage effects, from the building type: every type has its own wreck. */
+let paintSeed = 0;
 
 /** Deterministic pseudo-random choice, for varied but stable window lighting. */
 function lit(x: number, y: number): boolean {
@@ -162,9 +172,15 @@ function lit(x: number, y: number): boolean {
  */
 function flicker(h: number, base: boolean, share: number): boolean {
   paintedWindows = true;
+  if (paintLook !== 'lit') return false;
   if (paintFrame === 0) return base;
   const f = Math.imul(h ^ (paintFrame * 0x27d4eb2d), 0x165667b1);
   return ((f >>> 24) & 0xff) < share ? !base : base;
+}
+
+/** Beacon color: red, or switched off (dark) when the building is unpowered. */
+function beacon(): string {
+  return paintLook !== 'lit' ? PALETTE.windowDark : PALETTE.beacon;
 }
 
 /** Out of 256: share of the sign lights that are off in frames 1+ (all lit in frame 0). */
@@ -186,8 +202,40 @@ function sprite(
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
   foundationPad(ctx, above, n);
-  paint(ctx, above);
+  if (paintLook === 'lit') {
+    paint(ctx, above);
+  } else {
+    // The building on its own layer, so the effects only touch the building,
+    // then over the pad.
+    const layer = document.createElement('canvas');
+    layer.width = canvas.width;
+    layer.height = canvas.height;
+    const lctx = layer.getContext('2d')!;
+    lctx.imageSmoothingEnabled = false;
+    paint(lctx, above);
+    const rand = seededRandom(paintSeed);
+    if (paintLook === 'damaged') damageLayer(lctx, rand);
+    if (paintLook === 'destroyed') {
+      ruinLayer(lctx, rand);
+      blastSite(ctx, n, above, rand);
+    }
+    shade(lctx, PALETTE.unpoweredShade);
+    ctx.drawImage(layer, 0, 0);
+  }
   return { canvas, anchor: { x: n * HALF_W, y: above } };
+}
+
+/** Multiplies every pixel of the canvas by `color` (#rrggbb), keeping alpha. */
+function shade(ctx: Ctx, color: string) {
+  const m = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
+  const img = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = Math.round(d[i] * m[0]);
+    d[i + 1] = Math.round(d[i + 1] * m[1]);
+    d[i + 2] = Math.round(d[i + 2] * m[2]);
+  }
+  ctx.putImageData(img, 0, 0);
 }
 
 /**
@@ -262,7 +310,7 @@ function smallResidential(): BuildingSprite {
     // Antenna with beacon on the back module.
     const t = ground + modules[0].dy - (2 + 2 * FLOOR_H);
     for (let y = t - 4; y <= t + 1; y++) px(ctx, HALF_W, y, PALETTE.antenna);
-    px(ctx, HALF_W, t - 5, PALETTE.beacon);
+    px(ctx, HALF_W, t - 5, beacon());
   });
 }
 
@@ -304,7 +352,7 @@ function largeResidential(): BuildingSprite {
     // Spire with beacon.
     const t = roofTop(main) + fh / 2 - 4;
     for (let y = t - 9; y <= t + 4; y++) px(ctx, cx - 1, y, PALETTE.antenna);
-    px(ctx, cx - 1, t - 10, PALETTE.beacon);
+    px(ctx, cx - 1, t - 10, beacon());
   }, n);
 }
 
@@ -643,6 +691,29 @@ const FACTORIES: Record<BuildingId, () => BuildingSprite> = {
 export function createBuildingSprite(id: BuildingId): BuildingSprite {
   paintFrame = 0;
   return FACTORIES[id]();
+}
+
+/**
+ * The building in one of its non-lit looks, all with every light off and the
+ * building shaded darker, the foundation pad unchanged:
+ * - unpowered: disconnected from the power grid (load shedding);
+ * - damaged: unpowered, with cracks, scorch marks and holes;
+ * - destroyed: ruins, a charred stump of the walls on a blasted pad with debris.
+ */
+export function createLookSprite(id: BuildingId, look: Exclude<BuildingLook, 'lit'>): BuildingSprite {
+  paintFrame = 0;
+  paintLook = look;
+  paintSeed = seedOf(id);
+  try {
+    return FACTORIES[id]();
+  } finally {
+    paintLook = 'lit';
+  }
+}
+
+/** The building disconnected from the power grid (see `createLookSprite`). */
+export function createUnpoweredSprite(id: BuildingId): BuildingSprite {
+  return createLookSprite(id, 'unpowered');
 }
 
 /**

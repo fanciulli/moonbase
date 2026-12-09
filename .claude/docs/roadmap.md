@@ -20,6 +20,12 @@
 - [x] Commercial units (Small/Medium/Large: 20/100/1000 jobs); warning when jobs < 60% of colonists, game over (unemployment) below 50%
 - [x] Full-screen colony status (Housing, Power, Jobs) from the colony triangle (bottom right)
 - [x] Window animation: lights switching on and off in residences and commercial units (sign lights too)
+- [x] Power shortage load shedding: random buildings disconnected (dark, lights off) until consumption fits the generation
+- [x] Power cut damage: unpowered buildings get damaged (1/10 per month), explode after 3 months (ruins, 0-100 deaths); repaired when power is back
+- [x] Meteorites: 1% per day on a random tile, the building hit becomes ruins, 0-50 deaths on residential/commercial; 1 in 20 is a meteor shower of 5-20
+- [x] Messages panel: last 50 messages with game date and time
+- [x] Colony ships: one a year for 100 years, announced on 1 Jan, 1000/5000/10000 colonists by colony size
+- [x] Demolish tool (lunar bulldozer in the Build panel): removes a whole building, tiles back to regolith
 - [x] Multi-tile buildings: small 1x1, medium 2x2, large 4x4; depth sorting by footprint center
 - [ ] Terrain: craters, rocks, elevation
 

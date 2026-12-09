@@ -83,6 +83,7 @@ export class StatusPanel {
         ['Colonists', n(s.colonists)],
         ['Housing places', n(s.housing)],
         ['Overpopulation at', `${n(s.overpopulationAt)} colonists`],
+        ['Next colony ship', s.nextShip ? `${n(s.nextShip.colonists)} colonists on ${s.nextShip.date}` : 'none expected'],
       ],
       s.overcrowded
         ? `Not enough housing: ${n(s.colonists - s.housing)} colonists have no home. ` +
@@ -95,11 +96,33 @@ export class StatusPanel {
       [
         ['Generation', formatPower(s.powerGeneration)],
         ['Consumption', formatPower(s.powerConsumption)],
+        ['Disconnected buildings', n(s.unpoweredBuildings)],
       ],
       s.powerShortage
         ? `Power shortage: the buildings use ${formatPower(s.powerConsumption - s.powerGeneration)} more ` +
-            `than the solar generators produce. Build new solar generators.`
+            `than the solar generators produce, so ${n(s.unpoweredBuildings)} ` +
+            `${s.unpoweredBuildings === 1 ? 'building was' : 'buildings were'} disconnected from the grid. ` +
+            `Build new solar generators.`
         : `${formatPower(s.powerGeneration - s.powerConsumption)} available.`,
+    );
+    const damage = section(
+      'Damage',
+      s.damaged.length > 0 ? 'alarm' : 'ok',
+      [
+        ...s.damaged.map(
+          (d): [string, string] => [`${d.name} (${d.x}, ${d.y})`, `explodes in ${n(d.daysLeft)} ${d.daysLeft === 1 ? 'day' : 'days'}`],
+        ),
+        ['Ruins', n(s.ruins)],
+      ],
+      s.damaged.length > 0
+        ? `${n(s.damaged.length)} ${s.damaged.length === 1 ? 'building was' : 'buildings were'} damaged by the ` +
+            `power cut: they are out of use, their housing places and jobs are lost until they are repaired. ` +
+            `A damaged building is repaired as soon as it gets power back: build solar generators ` +
+            `(damaged buildings are reconnected first). If it is not repaired within ${s.damageDeadlineMonths} ` +
+            `months it explodes, killing up to 100 colonists. Demolishing it also avoids the explosion.`
+        : s.ruins > 0
+          ? 'No damaged buildings. Demolish the ruins to free their tiles.'
+          : 'No damaged buildings.',
     );
     const jobs = section(
       'Jobs',
@@ -118,7 +141,7 @@ export class StatusPanel {
     const hint = document.createElement('p');
     hint.className = 'status-hint';
     hint.textContent = 'Click the colony triangle (bottom right) or press Esc to close.';
-    this.body.replaceChildren(title, summary, housing, power, jobs, hint);
+    this.body.replaceChildren(title, summary, housing, power, damage, jobs, hint);
   }
 }
 

@@ -10,6 +10,8 @@ export type ToastKind = 'info' | 'error';
 export class Toast {
   readonly element: HTMLDivElement;
   private timer?: ReturnType<typeof setTimeout>;
+  /** Called for every message shown (e.g. to keep a log). */
+  onShow?: (text: string, kind: ToastKind) => void;
 
   constructor(root: HTMLElement = document.body) {
     applyUiColors();
@@ -24,6 +26,7 @@ export class Toast {
 
   show(text: string, kind: ToastKind = 'info', durationMs = 2500) {
     clearTimeout(this.timer);
+    this.onShow?.(text, kind);
     const el = this.element;
     el.textContent = text;
     el.classList.toggle('error', kind === 'error');

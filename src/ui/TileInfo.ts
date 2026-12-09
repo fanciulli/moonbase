@@ -1,6 +1,7 @@
 import type { BuildingId, BuildingType } from '../core/buildings';
-import { createBuildingSprite } from '../render/buildingSprites';
-import { regolithCanvas } from '../render/pixelTiles';
+import { createBuildingSprite, createLookSprite, type BuildingLook } from '../render/buildingSprites';
+import type { Terrain } from '../core/GameMap';
+import { craterCanvas, regolithCanvas } from '../render/pixelTiles';
 import { formatNumber, formatPower } from './format';
 import { pixelIcon } from './icons';
 import { isoTriangle } from './shapes';
@@ -17,7 +18,7 @@ const WIDTH = 2 * HEIGHT;
 const ICON_BOX = 112;
 
 /** Main figures of a building, one line each (zero values left out). */
-export function buildingFacts(t: BuildingType): string[] {
+export function buildingFacts(t: Pick<BuildingType, 'housing' | 'jobs' | 'powerGeneration' | 'powerConsumption'>): string[] {
   const facts: string[] = [];
   if (t.housing) facts.push(`Houses ${formatNumber(t.housing)} colonists`);
   if (t.jobs) facts.push(`Jobs: ${formatNumber(t.jobs)}`);
@@ -37,8 +38,8 @@ export class TileInfo {
   private readonly name: HTMLDivElement;
   private readonly facts: HTMLDivElement;
   private readonly coords: HTMLDivElement;
-  private readonly buildingIcons = new Map<BuildingId, HTMLCanvasElement>();
-  private readonly tileIcons = new Map<number, HTMLCanvasElement>();
+  private readonly buildingIcons = new Map<`${BuildingId}:${BuildingLook}`, HTMLCanvasElement>();
+  private readonly tileIcons = new Map<`${Terrain}:${number}`, HTMLCanvasElement>();
   /** What is shown now, to skip redundant updates on every pointer move. */
   private shown = '';
 
@@ -70,26 +71,42 @@ export class TileInfo {
     this.showNothing();
   }
 
-  /** A building on tile (x, y). */
-  showBuilding(type: BuildingType, x: number, y: number) {
-    if (!this.changed(`b:${type.id}:${x},${y}`)) return;
-    let icon = this.buildingIcons.get(type.id);
+  /**
+   * A building on tile (x, y), drawn with its `look`. `note` is a line about its
+   * state (no power, damaged, ruins), shown first. Ruins show no figures.
+   */
+  showBuilding(type: BuildingType, x: number, y: number, look: BuildingLook = 'lit', note?: string) {
+    if (!this.changed(`b:${type.id}:${x},${y}:${look}:${note ?? ''}`)) return;
+    const key = `${type.id}:${look}` as const;
+    let icon = this.buildingIcons.get(key);
     if (!icon) {
-      icon = pixelIcon(createBuildingSprite(type.id).canvas, ICON_BOX, 'tile-info-canvas', true);
-      this.buildingIcons.set(type.id, icon);
+      const sprite = look === 'lit' ? createBuildingSprite(type.id) : createLookSprite(type.id, look);
+      icon = pixelIcon(sprite.canvas, ICON_BOX, 'tile-info-canvas', true);
+      this.buildingIcons.set(key, icon);
     }
-    this.render(icon, type.name, buildingFacts(type), `Tile ${x}, ${y}`);
+    const name = look === 'destroyed' ? `Ruins of ${type.name}` : type.name;
+    // A damaged building houses nobody and gives no jobs: only its power use is left.
+    const facts =
+      look === 'destroyed'
+        ? []
+        : look === 'damaged'
+          ? buildingFacts({ ...type, housing: 0, jobs: 0 })
+          : buildingFacts(type);
+    this.render(icon, name, note ? [note, ...facts] : facts, `Tile ${x}, ${y}`);
   }
 
-  /** A free tile (x, y), drawn with its own regolith variant. */
-  showEmpty(variant: number, x: number, y: number) {
-    if (!this.changed(`e:${x},${y}`)) return;
-    let icon = this.tileIcons.get(variant);
+  /** A free tile (x, y), drawn with its own terrain variant (regolith or crater). */
+  showEmpty(terrain: Terrain, variant: number, x: number, y: number) {
+    if (!this.changed(`e:${terrain}:${x},${y}`)) return;
+    const key = `${terrain}:${variant}` as const;
+    let icon = this.tileIcons.get(key);
     if (!icon) {
-      icon = pixelIcon(regolithCanvas(variant), ICON_BOX, 'tile-info-canvas');
-      this.tileIcons.set(variant, icon);
+      const canvas = terrain === 'crater' ? craterCanvas(variant) : regolithCanvas(variant);
+      icon = pixelIcon(canvas, ICON_BOX, 'tile-info-canvas');
+      this.tileIcons.set(key, icon);
     }
-    this.render(icon, 'Regolith', ['Free tile: you can build here'], `Tile ${x}, ${y}`);
+    const name = terrain === 'crater' ? 'Meteorite crater' : 'Regolith';
+    this.render(icon, name, ['Free tile: you can build here'], `Tile ${x}, ${y}`);
   }
 
   /** The pointer is not over the map. */

@@ -83,6 +83,68 @@ describe('parseSave', () => {
     expect(() => parseSave(JSON.stringify(s))).toThrow(message);
   };
 
+  it('round-trips damaged buildings and ruins', () => {
+    const map = sampleMap();
+    const [small, large] = map.buildings;
+    map.damage(small, DAY - 10);
+    map.destroy(large);
+    const json = saveToJson({ ...sampleState(), map, colonists: 100 });
+    const saved = JSON.parse(json).map.buildings;
+    expect(saved[0]).toEqual({ type: 'small-residential', x: 0, y: 0, condition: 'damaged', damagedOn: { year: 2051, month: 1, day: 22 } });
+    expect(saved[1]).toEqual({ type: 'large-residential', x: 4, y: 2, condition: 'destroyed' });
+    const loaded = parseSave(json).map;
+    expect(loaded.buildings[0]).toMatchObject({ condition: 'damaged', damagedOn: DAY - 10 });
+    expect(loaded.buildings[1]).toMatchObject({ condition: 'destroyed', damagedOn: null });
+    expect(loaded.housingCapacity).toBe(100); // damaged buildings and ruins house nobody
+  });
+
+  it('loads a version 2 save: every building in working order', () => {
+    const v2 = validSave();
+    v2.version = 2;
+    const { map } = parseSave(JSON.stringify(v2));
+    expect(map.buildings.every((b) => b.condition === 'ok')).toBe(true);
+  });
+
+  it('rejects an unknown building condition', () => {
+    reject((s) => (s.map.buildings[0].condition = 'burning'), /unknown condition/);
+  });
+
+  it('rejects a damaged building without a valid damage date, or damaged too long ago', () => {
+    reject((s) => (s.map.buildings[0].condition = 'damaged'), /valid damage date/);
+    reject((s) => {
+      s.map.buildings[0].condition = 'damaged';
+      s.map.buildings[0].damagedOn = { year: 2050, month: 1, day: 1 };
+    }, /within the last 3 months/);
+  });
+
+  it('round-trips meteorite craters', () => {
+    const map = sampleMap();
+    map.setTerrain(2, 0, 'crater');
+    const loaded = parseSave(saveToJson({ ...sampleState(), map })).map;
+    expect(loaded.tileAt(2, 0)?.terrain).toBe('crater');
+    expect(loaded.tileAt(3, 0)?.terrain).toBe('regolith');
+  });
+
+  it('round-trips the colony ship', () => {
+    const json = saveToJson({ ...sampleState(), ship: { arrivalDay: DAY + 100, colonists: 1000 } });
+    expect(JSON.parse(json).ship).toEqual({ arrival: { year: 2051, month: 5, day: 12 }, colonists: 1000 });
+    expect(parseSave(json).ship).toEqual({ arrivalDay: DAY + 100, colonists: 1000 });
+    expect(parseSave(saveToJson(sampleState())).ship).toBeNull();
+  });
+
+  it('rejects a colony ship landing in the past or without passengers', () => {
+    reject((s) => (s.ship = { arrival: { year: 2050, month: 5, day: 1 }, colonists: 1000 }), /not in the future/);
+    reject((s) => (s.ship = { arrival: { year: 2051, month: 6, day: 1 }, colonists: 0 }), /positive integer/);
+    reject((s) => (s.ship = { colonists: 1000 }), /valid arrival date/);
+  });
+
+  it('loads a version 3 save without a colony ship', () => {
+    const v3 = validSave();
+    v3.version = 3;
+    v3.ship = { arrival: { year: 2051, month: 6, day: 1 }, colonists: 1000 }; // ignored
+    expect(parseSave(JSON.stringify(v3)).ship).toBeNull();
+  });
+
   it('rejects invalid JSON', () => {
     expect(() => parseSave('{not json')).toThrow(/not valid JSON/);
   });

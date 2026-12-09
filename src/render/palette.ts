@@ -8,6 +8,13 @@ export const PALETTE = {
   mapEdge: '#3d404b',
   highlight: '#7fe3ff',
 
+  // Meteorite crater (regolith); light comes from the left, like on the buildings
+  craterShadow: '#575a65',
+  craterFloor: '#6b6e7a',
+  craterLit: '#9da0ac',
+  craterRim: '#b6b9c5',
+  craterEjecta: '#a9acb8',
+
   // Worked ground under every building (foundation pad)
   pad: '#4d505c',
   padEdge: '#3a3d48',
@@ -21,6 +28,12 @@ export const PALETTE = {
   hullTrim: '#e8a33d',
   windowLit: '#ffd77a',
   windowDark: '#2b3550',
+  /** Unpowered buildings (load shedding): every pixel is multiplied by this color. */
+  unpoweredShade: '#7a7f99',
+  // Damaged and destroyed buildings
+  crack: '#1b1d25',
+  wreckHole: '#121319',
+  rubble: '#5f6270',
   roofHatch: '#6d7182',
   antenna: '#c8cbe0',
   beacon: '#ff5a5a',
@@ -60,6 +73,17 @@ export const PALETTE = {
   adLettuceDark: '#2f8a3a',
   adCheese: '#ffcf3a',
   adPatty: '#6b3a22',
+  // Demolish tool: lunar bulldozer
+  dozerTrack: '#4a4d59',
+  dozerTrackTop: '#62656f',
+  dozerTreadDark: '#2c2e37',
+  dozerGlass: '#6fb7d6',
+  dozerGlassDark: '#3f7f9e',
+  dozerBlade: '#e8a33d',
+  dozerBladeLight: '#f6c97a',
+  dozerBladeDark: '#a8661f',
+  /** Tint of a building about to be demolished (Demolish tool hovering over it). */
+  demolishTarget: '#ff6060',
   ghostInvalid: '#ff6060', // placement preview tint on a tile that can't be built on
 
   // UI (applied as CSS variables)

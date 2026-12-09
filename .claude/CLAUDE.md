@@ -67,19 +67,49 @@ arborist bug (`reading 'edgesOut'`); `npx npm@11 install` works. `npm ci` with n
     `overpopulationThreshold`, `isPowerShortage` (consumption > generation, alarm),
     `jobsPercent`, `isJobShortage` (jobs < `JOBS_WARNING_PERCENT` 60% of colonists, warning),
     `isMassUnemployment` (jobs < `MIN_JOBS_PERCENT` 50% of colonists: game over).
+  - `Damage.ts`: power cut damage rules: `DAILY_DAMAGE_PROBABILITY` (1/10 per month spread over 30 days),
+    `DAMAGE_DEADLINE_DAYS` (3 months = 90), `daysBeforeExplosion`, `explosionDeaths` (0..100, ≤ colonists).
+  - `ColonyShip.ts`: yearly colony ship for the first `SHIP_YEARS` (100): `isShipAnnouncementDay` (1 Jan),
+    `scheduleShip(yearStart, colonists, rng)` → `ScheduledShip` {arrivalDay (1 Mar..30 Dec), colonists},
+    `shipColonists` (500 below 500, 1000 below 5000, 5000 up to 10000, 10000 above). `Simulation.ship` + `announceShip()`
+    (called by `advanceDay` and by `main.ts` on day 0 / new game / load); `advanceDay` lands the ship (colonists
+    added) before announcing; `DayReport.shipAnnounced` / `shipArrived`. Saved as `ship` (save v4).
+  - `Meteor.ts`: meteorite rules: `DAILY_METEOR_PROBABILITY` 1%, `meteorTarget` (uniform random tile),
+    `meteorDeaths` (0..50, ≤ colonists; only residential/commercial hits), `meteorCount` (1, or a meteor
+    shower of 5..20 with probability 1/20). Craters are saved in `terrain`.
+  - `PowerGrid.ts`: load shedding. `shedLoad(buildings, generation, previous, rng)` returns the ids of
+    the consumers to disconnect so that the connected consumption is ≤ the generation: keeps `previous`,
+    disconnects extra consumers if needed (the ones in `first` before any other, then random), reconnects
+    disconnected ones that fit the spare power (damaged first, then random, `first` last). Ruins consume nothing.
   - `Simulation.ts`: game state advanced one day at a time (`advanceDay()`: births, then
     taxes into the wallet when a month ends). Holds `map`, `wallet`, `day`, `colonists`;
     `overcrowded` / `gameOver` / `gameOverReason` ('overpopulation' | 'unemployment', null while
     playing) / `powerShortage` / `jobShortage` getters (plus `powerGeneration`,
     `powerConsumption`, `jobs`); `advanceDay()` does nothing once the game is over.
+    `unpowered` (ids of the disconnected buildings) is updated by `updatePower({ reset?, first? })` (called in
+    the constructor, by `build`/`demolish`, after explosions and by `main.ts` on new game/load).
+    `build(type, x, y)`: `map.place` + `updatePower({ first: new building })`, returns `{ building, repaired }` or
+    null (the caller pays);
+    `poweredConsumption` is the consumption of the connected buildings. `demolish(x, y)`: `map.remove` +
+    `updatePower`, free of charge, returns `{ building, repaired }` or null.
+    `updatePower` returns `{ changed, repaired }`: a damaged building that gets power back is repaired
+    (`reset` starts from the damaged buildings). `advanceDay` (after births) runs `powerCutDamage`: unpowered
+    working buildings may get damaged, damaged ones past the deadline explode (`map.destroy`, colonists die,
+    power rebalanced); then a meteorite may fall (`meteorStrike`: the tile hit becomes a crater, own injectable `meteorRng`, 6th constructor
+    argument, so tests can switch meteorites off): the building on the target tile becomes ruins (`map.destroy`),
+    colonists die, power rebalanced. `DayReport` has `damaged`, `exploded` ({building, deaths}), `repaired`,
+    `meteors` (`MeteorStrike[]` {x, y, building, destroyed, deaths}) and `meteorShower`. `main.ts` `reportDays`
+    joins meteorite (`meteorAlert`, one `showerAlert` per shower), explosion and damage alerts in one toast
+    (red unless nothing was hit).
+    `damagedBuildings`, `daysBeforeExplosion(b)`.
   - `newGame.ts`: start state: 64x64 map with a Medium Residential at the center (32,32), a
     Medium Commercial in front of it at (32,34) and a Large Solar Generator at (27,32) (x 27..30),
     one free column away
-    (100 places, 100 jobs, 200 kW used of 1000 produced), 1000 credits, 100 colonists, day 0.
-  - `Wallet.ts`: player's credits (`STARTING_CREDITS` = 1000), `canAfford`/`spend`/`earn`, `onChange`.
-  - `saveGame.ts`: versioned JSON save format (`format: 'moonbase-save'`, `version: 2`,
-    credits, date `{year,month,day}`, colonists, map width/height, row-major terrain,
-    buildings `{type,x,y}`); `parseSave` validates everything and rebuilds the `GameMap`
+    (100 places, 100 jobs, 200 kW used of 1000 produced), 5000 credits, 100 colonists, day 0.
+  - `Wallet.ts`: player's credits (`STARTING_CREDITS` = 5000), `canAfford`/`spend`/`earn`, `onChange`.
+  - `saveGame.ts`: versioned JSON save format (`format: 'moonbase-save'`, `version: 4`,
+    credits, date `{year,month,day}`, colonists, `ship` ({arrival, colonists} or null; v1-v3 load without one), map width/height, row-major terrain,
+    buildings `{type,x,y,condition?,damagedOn?}` (condition omitted when ok; v2 = all ok)); `parseSave` validates everything and rebuilds the `GameMap`
     (building ids are reassigned). v1 saves (no date/colonists) still load. Saves already
     past the overcrowding limit or below the employment limit (game over) are rejected.
   - `GameMap.ts`: map state. Every tile is a `Tile { terrain, building }`;
@@ -87,13 +117,20 @@ arborist bug (`reading 'edgesOut'`); `npx npm@11 install` works. `npm ci` with n
     be on the map and free. Footprints by size (`FOOTPRINT_SIDE` in `buildings.ts`): small 1x1,
     medium 2x2, large 4x4. `footprintOrigin(fx, fy, w, h)`: origin of a footprint centered on a
     fractional tile position (the pointer). `depthKey(x, y, w, h)`: drawing order.
-    `totals` (housing, powerGeneration, powerConsumption, jobs) and `housingCapacity`: running
-    totals updated by `place` (O(1) to read; also right after a new game or a loaded save, since
+    `remove(x, y)` demolishes the building on any tile of its footprint (tiles back to free regolith,
+    totals decreased). Every `PlacedBuilding` has a `condition` ('ok' | 'damaged' | 'destroyed') and
+    `damagedOn` (day); terrain is 'regolith' | 'crater' (`setTerrain`; `remove` leaves the terrain as it is);
+    `damage`/`repair`/`destroy` change it and update the totals by `countedFigures(type,
+    condition)`: damaged buildings count only for power (no housing, no jobs), ruins keep their tiles but count
+    for nothing. `totals` (housing, powerGeneration, powerConsumption, jobs) and `housingCapacity`: running
+    totals updated by `place` and `remove` (O(1) to read; also right after a new game or a loaded save, since
     both build the map through `place`).
 - `render/`: everything that uses PixiJS (or canvas to generate textures).
   - `palette.ts`: **all** the game's colors.
   - `pixelTiles.ts`: pixel art textures generated procedurally on canvas
-    (diamond with 2:1 lines, regolith variants, highlight outline, map edges).
+    (diamond with 2:1 lines, regolith variants, highlight outline, map edges). `craterCanvas(variant)`
+    (`CRATER_VARIANTS` 3): regolith with a meteorite crater (bowl shaded with light from the left, raised rim,
+    ejecta), `TileTextures.crater`.
   - `buildingSprites.ts`: pixel art building sprites built from helpers: `Block` (inset
     diamond extruded into walls), `walls`/`flatRoof`, `onWall`, `windowGrid` (windows, doors,
     bands following the wall slope). `anchor` is the point to align with `tileToWorld(x,y)` of the
@@ -120,19 +157,34 @@ arborist bug (`reading 'edgesOut'`); `npx npm@11 install` works. `npm ci` with n
     Window animation: `createBuildingFrames(id)` paints `LIGHT_FRAMES` (4) lighting frames; frame 0
     is the base look (`createBuildingSprite`, used by the icons), frames 1+ flip ~12% of the windows
     (`lit` → `flicker`) and of the shop windows, and switch off ~35% of the commercial sign lights. Buildings that paint no
-    light (solar generators) get a single frame.
+    light (solar generators) get a single frame. `createLookSprite(id, look)` (`BuildingLook`:
+    'unpowered' | 'damaged' | 'destroyed'; `createUnpoweredSprite` is a shortcut): every light and beacon off, the
+    building painted on its own layer, then damaged (`wreckage.ts` `damageLayer`: scorches, holes, cracks) or
+    ruined (`ruinLayer`: jagged stump ~25% of the height, charred edge; `blastSite` scorches the pad and adds
+    debris), multiplied by `PALETTE.unpoweredShade`. Effects are seeded by the type id (deterministic).
+  - `wreckage.ts`: pixel effects on ImageData (`Pixels`), `seededRandom` (mulberry32), `seedOf`.
+  - `toolSprites.ts`: tool sprites built from iso boxes in tile space (`box`: u along map x, v along
+    map y, z up, 8 units per tile side, faces top/left/right rasterized per pixel). `createBulldozerSprite()`:
+    lunar bulldozer (tracks, white hull, glass cab, orange blade facing bottom left, antenna + beacon), one tile.
   - `BuildingLayer.ts`: building sprites (zIndex = `depthKey`: twice the x+y of the footprint
     center, correct for mixed sizes) one shared texture per type and lighting frame;
-    `animateWindows()` gives a new random frame to `animationBatch(n)` random buildings (15% of the
+    `removeBuilding(id)`; `setDemolish(tile, targetId)` shows the bulldozer on the hovered tile and
+    tints the target building `PALETTE.demolishTarget`; `refresh(buildings, unpowered)` picks each building's texture: ruins, damaged, unpowered or its
+    lighting frame; `animateWindows()` skips unlit buildings and gives a new random frame to `animationBatch(n)` random buildings (15% of the
     animated ones, 1..64), and the 50% "ghost" preview (always frame 0) (tinted red if any tile of the
     footprint is taken or off the map).
-  - `IsoGrid.ts`: depth-sorted (x+y) sprite grid, tile layer + overlay.
+  - `IsoGrid.ts`: depth-sorted (x+y) sprite grid, tile layer + overlay. `setTerrain(x, y, terrain)` swaps a
+    ground tile to regolith or crater (`craterVariant(x, y)`); `main.ts` `syncTerrain()` on new game/load,
+    `reportDays` on a meteorite. The tile info shows "Meteorite crater" on a free crater tile.
   - `Camera.ts`: pan and zoom.
 - `ui/`: DOM UI on top of the canvas. Colors come from the palette as `--ui-*` CSS variables
   set by `theme.ts` (`applyUiColors()`); each module imports its own CSS file (`*.css`).
   - `layout.ts`: `topBar('left'|'right')`, the fixed flex bars at the top; `main.ts` puts the
     HUD elements and the panel buttons in them. `.stat-hud` is the shared status box style.
-  - Top left: `CreditsHud.ts` (credits).
+  - Top left: `CreditsHud.ts` (credits), then the `MessagesPanel.ts` button ("Messages" + unread badge,
+    `messages.css`): full panel with the last 50 toasts, newest first, each with game date and real time
+    (`formatClock`), alarms in red. The log is `MessageLog.ts` (no DOM, `MESSAGE_LOG_SIZE` 50); `main.ts` feeds
+    it through `Toast.onShow`, so every toast is logged. Not saved with the game.
   - Bottom right: `ColonyHud.ts` (`colonyHud.css`), the colony triangle (200 x 400 px, same 2:1
     hypotenuse as the tile info, `shapes.ts` `isoTriangle`): colonists, power consumption,
     "⚠ Jobs below 60%" line; outline red on an alarm, yellow on a warning. Only the triangle takes
@@ -154,10 +206,11 @@ arborist bug (`reading 'edgesOut'`); `npx npm@11 install` works. `npm ci` with n
     calls `onRestart`.
   - `SavePanel.ts`: "Save / Load" button + panel: download the save as JSON,
     load it from a file (errors shown in the panel).
-  - Panels (Build, Save / Load, Help, Status) are mutually exclusive: `main.ts` keeps them in `panels`.
+  - Panels (Build, Save / Load, Help, Status, Messages) are mutually exclusive: `main.ts` keeps them in `panels`.
   - `BuildPanel.ts`: "Build" button + building catalog panel (Esc closes it).
-    One section per category. Cards show the cost and badges inside the icon frame: main figure
-    ("Houses N", "+N kW", "Jobs N") and power use ("−N kW"); `setCredits` dims the ones the player
+    One section per category, then a **Tools** section with the Demolish card (bulldozer icon sized like a small building, `ICON_FILL.small`, "Free",
+    `onDemolish`). Cards show a badge inside the icon frame with the main figure
+    ("Houses N", "+N kW", "Jobs N"), then the name, the power use ("Uses N kW", consumers only) and the cost; `setCredits` dims the ones the player
     can't afford.
     Icons: sprite cropped to its content, scaled by the largest integer factor that fits
     a square frame of `ICON_BOX` (160) px, identical for every building. `ICON_FILL` (by size) lets a
@@ -165,6 +218,8 @@ arborist bug (`reading 'edgesOut'`); `npx npm@11 install` works. `npm ci` with n
 - `main.ts`: app bootstrap; wires grid, camera, HUD and placement mode
   (pick in the panel → preview centered on the cursor (`footprintOrigin` of the fractional
   pointer tile) → click to build; Esc or right-click cancels).
+  Demolish mode (`demolishing`, from the Build panel): click → `sim.demolish` on the hovered tile, sprite
+  removed, power rebalanced, toast; the tool stays active until Esc / right-click.
   A click only counts if the pointer moved less than 4 px (`camera.wasDrag`), so panning never builds.
   Placing checks `wallet.canAfford(cost)` first: if credits are short, an error toast is shown,
   nothing is built and placement mode ends. Loading a game replaces `map` (rebuilding the
@@ -194,6 +249,8 @@ arborist bug (`reading 'edgesOut'`); `npx npm@11 install` works. `npm ci` with n
   not like Earth buildings.
 - The simulation lives in `core/` (`Simulation.ts`), one fixed step per game day, separate
   from rendering. New per-day or per-month rules go in `advanceDay()`.
+- Test rngs: `() => 1` (the tests' `never`) is outside [0, 1): fine for small colonies, but with more than
+  1000 colonists `sampleBinomial` uses Knuth's Poisson loop, which never ends with rng 1. Use e.g. 0.5 there.
 - Small commits with descriptive messages.
 - Controls designed for the MacBook trackpad: drag or two-finger scroll to pan,
   pinch (wheel + ctrlKey) or +/- to zoom, arrows/WASD to pan.

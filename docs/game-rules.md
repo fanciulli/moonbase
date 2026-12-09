@@ -12,7 +12,7 @@ colonists are out of work, the game is over.
 ## Starting the game
 A new game starts on **1 January 2050** with:
 
-- **1,000 credits**;
+- **5,000 credits**;
 - **100 colonists**;
 - at the center of the map, three buildings:
   - a **Medium Residential**, with room for exactly 100 colonists (it uses 100 kW);
@@ -112,8 +112,79 @@ Residences and commercial units use power; **solar generators** produce it.
 - If the buildings use more power than the generators produce, there is a
   **power shortage**: the colony triangle gets a **red border** and the power
   consumption turns red. Build solar generators.
+- During a power shortage some residences and commercial units are
+  **disconnected** from the grid: just enough of them that the buildings still
+  connected use no more power than the generators produce. If the shortage comes
+  from a building you just built, that building is the first to be disconnected;
+  any others needed are chosen at random. A new building that was disconnected
+  is also the last to be reconnected. Disconnected buildings
+  look dark, with every light off. When you build new generators they are
+  reconnected, as far as the spare power allows. The full-screen colony status
+  shows how many buildings are disconnected.
 - Every residence and commercial unit uses as many kW as its size figure
   (20, 100 or 1,000): keep an eye on the power consumption as you build.
+
+### Damage from power cuts
+A building left without power can break down.
+
+- Every disconnected building has a **1 in 10 chance per month** of being
+  **damaged** (the chance is spread evenly over the days of the month). You are
+  warned with a red message; the damaged building shows cracks, scorch marks and
+  holes, and stays dark.
+- A damaged building is **repaired as soon as it gets power back**: build solar
+  generators. When power becomes available, damaged buildings are reconnected
+  before the others.
+- A damaged building is **out of use**: its housing places and jobs no longer
+  count (its colonists are left without a home or a job), while it still needs
+  its power to be repaired. Damage can therefore cause overcrowding or
+  unemployment, and even end the game.
+- If it is not repaired within **3 months**, it **explodes**: 0 to 100 colonists
+  (at random) die, and its housing places, jobs and power use are lost.
+- An exploded building leaves **ruins** that still take its tiles: demolish them
+  (Build → Demolish) to free the tiles. Demolishing a damaged building also
+  prevents the explosion.
+- While a building is damaged, the colony triangle shows a red border and
+  "⚠ N damaged"; the colony status lists every damaged building with the days
+  left before it explodes.
+
+## Colony ships
+During the **first 100 years** of the base (2050 to 2149), a ship brings new
+colonists from Earth **every year**.
+
+- On **1 January** you are told when this year's ship will land (any day from
+  1 March to 30 December) and how many colonists it carries. That depends on the
+  colony at that moment:
+
+| Colonists on 1 January | Colonists on the ship |
+|---|---:|
+| fewer than 500 | 500 |
+| 500 to 4,999 | 1,000 |
+| 5,000 to 10,000 | 5,000 |
+| more than 10,000 | 10,000 |
+
+- On the landing date a message tells you the ship has arrived, and its
+  colonists join the base at once. Prepare housing and jobs before then: the new
+  colonists count for overcrowding and unemployment like everyone else.
+- The full-screen colony status shows the next ship under **Housing**.
+
+## Meteorites
+The Moon has no atmosphere to stop them.
+
+- Every day there is a **1% chance** that a meteorite hits the base, on a random
+  tile of the map.
+- One time in 20 it is a **meteor shower** instead: **5 to 20 meteorites** fall
+  the same day, each on its own random tile (the same rules apply to each).
+- It leaves a **crater** on the tile it hits. Craters are only scars in the
+  regolith: you can build on them, and they show again if the building is
+  demolished.
+- On free ground it does no other harm. On a building it **destroys it whole**, all its
+  tiles, leaving **ruins** (demolish them to free the tiles): its housing places,
+  jobs, power produced or used are lost.
+- A meteorite on a **residence** or a **commercial unit** kills up to **50
+  colonists** (at random). Losing a solar generator may cause a power shortage.
+- A message tells you what it destroyed and where, or that no buildings were hit.
+  For a meteor shower, one message tells you how many meteorites fell, what they
+  destroyed (or how many buildings, when more than three) and how many colonists died.
 
 ## Jobs
 **Commercial units** give jobs to the colonists.
@@ -144,25 +215,27 @@ units as you add residences.
 ## Colony status
 The **colony triangle** in the bottom-right corner always shows the colonists
 and the power consumption. Click anywhere on it to open a full-screen page with
-the state of the colony. It has three sections, each marked **OK**, **WARNING** (yellow) or
+the state of the colony. It has four sections, each marked **OK**, **WARNING** (yellow) or
 **ALARM** (red):
 
 - **Housing:** colonists, housing places, and how many colonists would end the game.
-- **Power:** power produced and used.
+- **Power:** power produced and used, buildings disconnected.
+- **Damage:** buildings damaged by power cuts, with the days left before each one
+  explodes, and the ruins on the map.
 - **Jobs:** jobs, colonists, and the share of colonists that ends the game.
 
 When something is wrong, the section explains why and what to build. Click the
 colony triangle again or press Esc to close it.
 
 The colony triangle shows the worst problem: a **red** border for an alarm
-(overcrowding, power shortage), a **yellow** one for a warning (jobs below 60%).
+(overcrowding, power shortage, damaged buildings), a **yellow** one for a warning (jobs below 60%).
 
 ## Building
 1. Click **Build** at the top right. The building catalog opens, divided into
    **Residential**, **Power** and **Commercial**. Each card shows the building,
    its cost and, inside the picture, what it gives: places ("Houses N"), power
    ("+N kW") or jobs ("Jobs N"); residences and commercial units also show the
-   power they use ("−N kW"). Buildings you can't afford are dimmed, with the cost in red.
+   power they use ("Uses N kW"), under their name. Buildings you can't afford are dimmed, with the cost in red.
 2. Click a building. The catalog closes and a semi-transparent preview follows
    the pointer over the map, centered on it.
 3. Click to build there. The cost is taken from your credits right away.
@@ -179,13 +252,38 @@ Notes:
   **large 4x4**. A building can only go where all its tiles are free and on
   the map; each tile holds one building.
 - Dragging the map moves the view and never builds: only a click places a building.
-- Buildings can't be demolished yet.
+
+## Demolishing
+1. Click **Build** and pick **Demolish** (the lunar bulldozer) in the **Tools**
+   section, at the bottom of the catalog.
+2. Move the pointer over the map: the bulldozer follows it and the building it
+   would demolish turns **red**.
+3. Click a tile to demolish the building on it. A building that takes several
+   tiles is demolished **whole**, whichever of its tiles you click; all its tiles
+   go back to bare regolith, free to build on.
+   - Demolishing is free, and nothing is refunded.
+   - What the building gave is lost and what it used is released: its housing
+     places, jobs, power produced or power used. Demolishing a solar generator
+     may cause a power shortage; demolishing a residence may leave colonists
+     without a home, and **the game is over at once** if that takes the colony
+     30% or more over its housing places.
+4. The tool stays active, so you can demolish several buildings in a row. Press
+   **Esc** or **right-click** to put it away. Dragging the map never demolishes.
 
 ## Tile info
 The triangle in the bottom-left corner shows what is on the tile under the
 pointer: the building's picture, its name and its figures (colonists housed,
-jobs, power produced or used), or the bare regolith if the tile is free.
+jobs, power produced or used), or the bare regolith if the tile is free. A
+building without power, damaged (with the days left before it explodes) or in
+ruins is shown as such.
+
+## Messages
+Messages about the base (taxes, damage, explosions, meteorites, and so on) appear
+for a few seconds at the top of the screen. **Messages**, at the top left next to
+the credits, opens the list of the **last 50**, newest first, each with the game
+date and the real time it was shown; red ones are alarms. The button counts the
+messages you haven't seen yet. Click it again or press Esc to close the list.
 
 ## Saving and loading
-**Save / Load** at the top right saves the game to a file (map, credits,
-date and colonists) or loads a saved one.
+**Save / Load** at the top right saves the game to a file (map, damaged
+buildings and ruins, credits, date and colonists) or loads a saved one.
